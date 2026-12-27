@@ -42,9 +42,10 @@
 - [x] **Supabase Realtime** (hook + `reload` expuesto en el contexto + migración de publicación `20261227140000` aplicada).
 - [x] **Configuración** con diagnósticos reales y checklist de onboarding.
 - [x] GitHub Pages con variables de entorno de Supabase (secreto/variable del repo) y `.env.local` sin BOM.
-- [ ] Probar login real y persistencia en nube con una cuenta (bloqueado por límite de correos de confirmación de Supabase; ver TEST_REPORT.md §1).
-- [ ] Sembrar datos demo en Supabase con esa cuenta (hoy las tablas remotas están vacías; la demo vive en localStorage).
-- [ ] Probar Realtime con dos sesiones/dispositivos.
+- [x] Login real y persistencia en nube probados (2026-12-27): confirmación de correo desactivada en Supabase Auth, cuenta de prueba creada, demo importada a la nube, contacto creado en la nube y KPI=13 tras recargar. Ver TEST_REPORT.md §1 y §6–7.
+- [x] Sembrar datos demo en Supabase (importación desde el navegador a la cuenta).
+- [ ] Aislamiento entre dos cuentas (RLS) — políticas aplicadas; falta la segunda cuenta de prueba.
+- [ ] Probar Realtime con dos sesiones/dispositivos (suscripción: «Tiempo real: conectado» ya visible).
 
 ### Fase 2 — CRM conectado
 - [ ] Vercel: completar verificación GitHub scope `AsterNodeLab` (manual, Kevin) e importar repo.

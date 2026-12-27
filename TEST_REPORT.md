@@ -6,14 +6,14 @@
 
 | # | Prueba | Estado |
 |---|---|---|
-| 1 | Registro e inicio de sesión | ⚠️ Parcial (límite de correos de Supabase) |
+| 1 | Registro e inicio de sesión | ✅ (tras desactivar confirmación de correo) |
 | 2 | Screen de configuración sin env vars | ✅ |
 | 3 | Migraciones aplicadas en remoto (4/4) | ✅ |
 | 4 | Build de producción | ✅ |
 | 5 | TypeScript proyecto completo | ✅ |
-| 6 | Persistencia de contactos tras recargar | ⏳ pendiente de sesión |
-| 7 | Conversaciones en Supabase | ⏳ pendiente de sesión |
-| 8 | Envío de mensaje por canal | ⏳ pendiente de sesión (simulador ya probado en Fase 01) |
+| 6 | Persistencia de contactos tras recargar | ✅ 13 contactos en KPI tras reload |
+| 7 | Conversaciones en Supabase | ✅ importadas (10) y visibles en bandeja |
+| 8 | Envío de mensaje por canal | ⏳ simulador ✅ (Fase 01); canal real = Fase 2 |
 | 9 | Telegram bidireccional real | ⏳ requiere token de BotFather (Fase 2) |
 | 10 | Webhook duplicado idempotente | ⏳ bloqueado por Fase 2 (Edge Function sin desplegar) |
 | 11 | Etiquetas editables | ✅ (Fase 01, local) / ⏳ repetir tras login |
@@ -28,16 +28,23 @@
 
 ## Detalle
 
-### 1. Registro e inicio de sesión — ⚠️ Parcial
+### 1. Registro e inicio de sesión — ✅
 
 - **Esperado:** registrar una cuenta de prueba y entrar al CRM con datos en la nube.
-- **Obtenido:**
-  1. Primer intento con dominio `example.*` → HTTP 400 `email_address_invalid` (Supabase rechaza dominios de ejemplo). Corregido usando dominio real de prueba.
-  2. Segundo intento → el proyecto alcanzó el **límite de correos de confirmación** del plan: la UI mostró «Se enviaron demasiados correos en poco tiempo…».
-- **Evidencia:** red del navegador (`auth/v1/signup` 400 con `x-sb-error-code: email_address_invalid`) y mensaje visible en pantalla.
-- **Pendiente (una de dos):**
-  - Esperar unos minutos y registrarse (la pantalla quedó abierta en la pestaña del CRM).
-  - O desactivar “Confirm email” en Supabase → Authentication → Providers → Email (recomendado para clase), lo que además evita el límite de correos.
+- **Histórico de intentos:**
+  1. Dominio `example.*` → HTTP 400 `email_address_invalid` (Supabase rechaza dominios de ejemplo).
+  2. Dominio real → límite de correos de confirmación (`429`/mensaje en UI).
+  3. **Resolución:** desde el navegador integrado se desactivó **Confirm email** (Authentication → Sign In / Providers; toast «Successfully updated settings»).
+- **Resultado final:** registro inmediato sin correo de confirmación → sesión activa en la nube, gate superado, navegación completa visible, importador de datos demo operativo.
+- **Evidencia:** red del navegador y pantalla del Dashboard con la cuenta de prueba (`nexo.prueba…@gmail.com`, badge «DATOS EN LA NUBE»).
+
+### 6–7. Persistencia en la nube — ✅
+
+- Ajuste de entorno: se guardó `.env.local` (sin BOM UTF-8, que rompía la primera variable) y se configuraron `VITE_SUPABASE_URL`/`VITE_SUPABASE_PUBLISHABLE_KEY` como variable/secreto de GitHub Actions para Pages.
+- Se importaron los datos del navegador a la cuenta (pipeline de importación del repositorio) y se creó **1 contacto nuevo en la nube**.
+- **Recarga completa de página:** el Dashboard muestra **13 contactos** (12 importados + 1 creado), 10 conversaciones en bandeja y «Tiempo real: conectado». Empresas detectó 13; Tareas y Configuración cargaron sin errores.
+
+> Nota de seguridad para clase: con “Confirm email” desactivado, cualquiera puede registrarse en la URL pública; cada usuario solo ve SUS datos (RLS por `owner_id`), pero para producción se recomienda reactivarlo con SMTP propio.
 
 ### 2. Pantalla de configuración sin variables — ✅
 
@@ -60,6 +67,6 @@
 
 ## Pendientes por fase (ver STATUS.md)
 
-- Sesión real + importación demo a la nube + repetir pruebas 6–8, 11–13 (Fase 1).
+- Repetir pruebas 11–13 con la cuenta ya creada (etiquetas y cambio de etapa en nube; aislamiento con una segunda cuenta).
 - Vercel (verificación GitHub de Kevin) + Telegram real + desplegar Edge Functions (Fase 2).
 - OpenRouter, copiloto con herramientas, clasificación estructurada (Fase 3).
