@@ -406,15 +406,31 @@ export function CrmProvider({ children }: { children: ReactNode }) {
             const { data: sesionData } = await getSupabase().auth.getSession();
             const jwt = sesionData.session?.access_token;
             if (!jwt) throw new Error('Sin sesión activa');
-            const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/channels-webhook?channel=telegram&action=send`;
-            const respuesta = await fetch(url, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${jwt}`,
-              },
-              body: JSON.stringify({ chatId, text: trimmedText }),
+            // Primero Vercel (/api/telegram/send, misma cola durable) y, si
+            // esa ruta no responde (p. ej. en GitHub Pages), la Edge Function.
+            const cuerpo = JSON.stringify({
+              chatId,
+              text: trimmedText,
+              conversationId,
+              idempotencyKey: `tg-out-${message.id}`,
             });
+            const cabeceras = {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${jwt}`,
+            };
+            let respuesta = await fetch('/api/telegram/send', {
+              method: 'POST',
+              headers: cabeceras,
+              body: cuerpo,
+            }).catch(() => null);
+            if (!respuesta || respuesta.status === 404 || respuesta.status === 405) {
+              const urlEdge = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/channels-webhook?channel=telegram&action=send`;
+              respuesta = await fetch(urlEdge, {
+                method: 'POST',
+                headers: cabeceras,
+                body: cuerpo,
+              });
+            }
             if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
             showToast('Mensaje enviado a Telegram.');
           } catch (error) {

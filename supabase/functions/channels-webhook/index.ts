@@ -352,18 +352,102 @@ async function procesarEvento(
 // Requiere header Authorization: Bearer <JWT del operador> válido (se valida
 // contra Auth de Supabase) para que nadie más pueda usar tu bot como relay.
 
-async function enviarATelegram(chatId: string, texto: string): Promise<void> {
+async function enviarATelegram(
+  chatId: string,
+  texto: string,
+): Promise<{ ok: boolean; providerMessageId: string; error: string }> {
   const token = Deno.env.get('TELEGRAM_BOT_TOKEN') ?? '';
-  if (!token) throw new Error('Falta el secreto TELEGRAM_BOT_TOKEN en la función.');
-  const respuesta = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text: texto }),
-  });
-  if (!respuesta.ok) {
-    const detalle = await respuesta.text().catch(() => '');
-    throw new Error(`Telegram respondió ${respuesta.status}: ${detalle.slice(0, 200)}`);
+  if (!token) return { ok: false, providerMessageId: '', error: 'Falta TELEGRAM_BOT_TOKEN' };
+  let ultimoError = 'Sin respuesta de Telegram';
+  for (let intento = 1; intento <= 2; intento += 1) {
+    const controlador = new AbortController();
+    const temporizador = setTimeout(() => controlador.abort(), 10000);
+    try {
+      const respuesta = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, text: texto }),
+        signal: controlador.signal,
+      });
+      clearTimeout(temporizador);
+      if (respuesta.ok) {
+        const datos = (await respuesta.json().catch(() => null)) as
+          | { result?: { message_id?: number } }
+          | null;
+        return { ok: true, providerMessageId: String(datos?.result?.message_id ?? ''), error: '' };
+      }
+      ultimoError = `Telegram respondió HTTP ${respuesta.status}`;
+      if (respuesta.status !== 429 && respuesta.status < 500) break;
+    } catch {
+      clearTimeout(temporizador);
+      ultimoError = 'No se pudo contactar a Telegram (red)';
+    }
+    if (intento < 2) await new Promise((resolve) => setTimeout(resolve, 600));
   }
+  return { ok: false, providerMessageId: '', error: ultimoError };
+}
+
+/**
+ * Procesa la cola `outbound_messages` del dueño (misma tabla que usa
+ * Vercel). Toma pendientes/vencidos, intenta entregar y deja backoff.
+ */
+async function procesarColaSalida(
+  supabase: ClienteSupabase,
+  ownerId: string,
+): Promise<{ procesados: number; enviados: number }> {
+  const { data, error } = await supabase
+    .from('outbound_messages')
+    .select('id, external_ref, text, attempts, max_attempts, channel')
+    .eq('owner_id', ownerId)
+    .in('status', ['pending', 'retrying'])
+    .lte('next_attempt_at', new Date().toISOString())
+    .order('next_attempt_at', { ascending: true })
+    .limit(20);
+  if (error) throw new Error(`al leer la cola de salida: ${error.message}`);
+  const filas = (data ?? []) as Array<Registro & {
+    external_ref: string;
+    text: string;
+    attempts: number;
+    max_attempts: number;
+    channel: string;
+  }>;
+  let enviados = 0;
+  for (const fila of filas) {
+    const intentoNumero = fila.attempts + 1;
+    const resultado =
+      fila.channel === 'Telegram'
+        ? await enviarATelegram(fila.external_ref, fila.text)
+        : {
+            ok: false,
+            providerMessageId: '',
+            error: `Adaptador ${fila.channel} aún no conectado (Fase 5).`,
+          };
+    if (resultado.ok) {
+      await supabase
+        .from('outbound_messages')
+        .update({
+          status: 'sent',
+          attempts: intentoNumero,
+          provider_message_id: resultado.providerMessageId,
+          last_error: '',
+        })
+        .eq('id', fila.id);
+      enviados += 1;
+      continue;
+    }
+    const agotado = intentoNumero >= fila.max_attempts;
+    const backoffSegundos = Math.min(900, 30 * 2 ** Math.min(intentoNumero, 5));
+    await supabase
+      .from('outbound_messages')
+      .update({
+        status: agotado ? 'failed' : 'retrying',
+        attempts: intentoNumero,
+        last_error: resultado.error.slice(0, 500),
+        next_attempt_at: new Date(Date.now() + backoffSegundos * 1000).toISOString(),
+      })
+      .eq('id', fila.id);
+  }
+  return { procesados: filas.length, enviados };
 }
 
 async function validarOperador(req: Request, supabaseUrl: string): Promise<boolean> {
@@ -485,14 +569,70 @@ Deno.serve(async (req: Request) => {
         return json(400, { ok: false, error: 'Faltan chatId o text en el payload.' });
       }
       const supabaseUrlSalida = Deno.env.get('SUPABASE_URL') ?? '';
-      if (!supabaseUrlSalida) {
-        return json(500, { ok: false, error: 'Falta SUPABASE_URL en el entorno de la función.' });
+      const serviceRoleSalida = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+      if (!supabaseUrlSalida || !serviceRoleSalida) {
+        return json(500, {
+          ok: false,
+          error: 'Faltan SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY en el entorno de la función.',
+        });
       }
       if (!(await validarOperador(req, supabaseUrlSalida))) {
         return json(401, { ok: false, error: 'Se requiere una sesión válida del operador (Authorization Bearer).' });
       }
-      await enviarATelegram(chatId, texto);
-      return json(200, { ok: true, delivered: true });
+
+      // Cola durable compartida con Vercel: se encola ANTES de enviar y se
+      // procesa al instante; si Telegram falla queda 'retrying' con backoff
+      // y se reintenta en el próximo flush (entrada o envío), sin perderlo.
+      const supabaseSalida = createClient(supabaseUrlSalida, serviceRoleSalida, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const conversationIdSalida =
+        typeof payload.conversationId === 'string' ? payload.conversationId : null;
+      const claveSalida =
+        typeof payload.idempotencyKey === 'string' && payload.idempotencyKey
+          ? payload.idempotencyKey
+          : `tg-out-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const ownerIdSalida = ownerIdRequerido();
+      const { data: filaExistente } = await supabaseSalida
+        .from('outbound_messages')
+        .select('id')
+        .eq('idempotency_key', claveSalida)
+        .maybeSingle();
+      let outboundId: string;
+      if (filaExistente) {
+        outboundId = (filaExistente as Registro).id as string;
+      } else {
+        const { data: filaNueva, error: errorEncolar } = await supabaseSalida
+          .from('outbound_messages')
+          .insert({
+            owner_id: ownerIdSalida,
+            conversation_id: conversationIdSalida,
+            channel: 'Telegram',
+            external_ref: chatId,
+            text: texto,
+            idempotency_key: claveSalida,
+            status: 'pending',
+          })
+          .select('id')
+          .single();
+        if (errorEncolar) throw new Error(`al encolar el mensaje: ${errorEncolar.message}`);
+        outboundId = (filaNueva as Registro).id as string;
+      }
+
+      await procesarColaSalida(supabaseSalida, ownerIdSalida);
+
+      const { data: filaFinal } = await supabaseSalida
+        .from('outbound_messages')
+        .select('status')
+        .eq('id', outboundId)
+        .maybeSingle();
+      const estadoFinal = (filaFinal as Registro | null)?.status as string | undefined;
+      return json(200, {
+        ok: true,
+        id: outboundId,
+        status: estadoFinal ?? 'pending',
+        delivered: estadoFinal === 'sent',
+      });
     }
     if (!esRegistro(payload)) {
       return json(400, { ok: false, error: 'El payload debe ser un objeto JSON.' });
@@ -523,12 +663,36 @@ Deno.serve(async (req: Request) => {
       ultimo = await procesarEvento(supabase, evento);
       // Bienvenida automática: si el usuario inicia el bot con /start,
       // Telegram deja de mostrar la pantalla vacía y sabe que "funciona".
+      // Entra por la misma cola durable (con reintentos), no directo.
       if (canal === 'telegram' && evento.text.trim().startsWith('/start')) {
-        await enviarATelegram(
-          evento.externalId,
-          '¡Hola! Ya estoy conectado con el equipo de Nexo CRM. Escribe tu mensaje y lo verá una persona del equipo en la bandeja.',
-        ).catch((error) => console.error('[channels-webhook] Bienvenida no enviada:', error));
+        const claveBienvenida = `tg-welcome-${ultimo.conversationId}-${evento.externalId}`;
+        const { data: bienvenidaExistente } = await supabase
+          .from('outbound_messages')
+          .select('id')
+          .eq('idempotency_key', claveBienvenida)
+          .maybeSingle();
+        if (!bienvenidaExistente) {
+          await supabase.from('outbound_messages').insert({
+            owner_id: ownerIdRequerido(),
+            conversation_id: ultimo.conversationId,
+            channel: 'Telegram',
+            external_ref: evento.externalId,
+            text: '¡Hola! Ya estoy conectado con el equipo de Nexo CRM. Escribe tu mensaje y lo verá una persona del equipo en la bandeja.',
+            idempotency_key: claveBienvenida,
+            status: 'pending',
+          });
+        }
       }
+    }
+
+    // Cada entrada aprovecha para drenar salientes vencidos de la cola.
+    if (canal === 'telegram') {
+      await procesarColaSalida(supabase, ownerIdRequerido()).catch((error: unknown) => {
+        console.error(
+          '[channels-webhook] flush de salida falló:',
+          error instanceof Error ? error.message : error,
+        );
+      });
     }
     if (!ultimo) {
       return json(400, { ok: false, error: 'No se procesó ningún mensaje.' });

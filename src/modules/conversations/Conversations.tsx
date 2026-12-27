@@ -310,6 +310,49 @@ export default function Conversations() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedConversationId]);
 
+  // Estado de entrega de la cola saliente (outbound_messages): solo lectura.
+  // Muestra si el último mensaje del operador a Telegram quedó enviado,
+  // reintentando o falló (con su error). No escribe nada.
+  const [deliveryStatus, setDeliveryStatus] = useState<{
+    conversationId: string;
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const conversationId = selectedConversationId;
+    if (!conversationId || !supabaseConfig.ok) {
+      setDeliveryStatus(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const { data, error } = await getSupabase()
+        .from('outbound_messages')
+        .select('status, attempts, last_error, text')
+        .eq('conversation_id', conversationId)
+        .eq('channel', 'Telegram')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (cancelled) return;
+      if (error || !data) {
+        setDeliveryStatus(null);
+        return;
+      }
+      const fila = data as { status: string; attempts: number; last_error: string };
+      const etiqueta =
+        fila.status === 'sent'
+          ? 'Entregado a Telegram'
+          : fila.status === 'failed'
+            ? `No se pudo entregar tras ${fila.attempts} intentos${fila.last_error ? `: ${fila.last_error}` : ''}`
+            : `En cola para Telegram (intento ${fila.attempts + 1}); se reintentará solo`;
+      setDeliveryStatus({ conversationId, text: etiqueta });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedConversationId, selectedConversation?.messages.length]);
+
   // Clasificación visual oficial (`src/lib/classify.ts`): categoría +
   // confianza (alta/media/baja) + motivos, sobre los mensajes del contacto.
   const classification = useMemo(() => {
@@ -784,6 +827,13 @@ export default function Conversations() {
                         <p className="inbox-bubble-meta">
                           <span>{message.sender === 'agent' ? 'Agente' : 'Contacto'}</span>
                           <time dateTime={message.sentAt}>{formatDateTime(message.sentAt)}</time>
+                          {message.sender === 'agent' &&
+                          selectedConversation.channel === 'Telegram' &&
+                          deliveryStatus?.conversationId === selectedConversation.id &&
+                          message.id ===
+                            selectedConversation.messages[selectedConversation.messages.length - 1]?.id ? (
+                            <span> · {deliveryStatus.text}</span>
+                          ) : null}
                         </p>
                       </div>
                     </div>
