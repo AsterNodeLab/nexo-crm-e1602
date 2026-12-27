@@ -1,0 +1,226 @@
+/* Control Tower de agentes (Fase 3). Prefijo .insights- para no colisionar. */
+
+.insights {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.insights :focus-visible {
+  outline: 3px solid var(--accent, #0e7a6d);
+  outline-offset: 2px;
+}
+
+.insights-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.insights-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.insights-subtitle {
+  color: var(--muted, #68798e);
+  font-size: 0.9rem;
+  margin-top: 2px;
+}
+
+.insights-empty {
+  padding: 36px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.insights-empty p {
+  max-width: 62ch;
+}
+
+.insights-retry {
+  margin-top: 8px;
+}
+
+.insights-note {
+  padding: 9px 12px;
+  border: 1px solid var(--border, #d9e1eb);
+  border-radius: var(--radius-sm, 9px);
+  background: var(--surface-2, #edf1f6);
+  color: var(--ink-2, #364a63);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+/* ---------- Tarjetas de resumen ---------- */
+
+.insights-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.insights-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.insights-card-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted, #68798e);
+}
+
+.insights-card-value {
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink, #14233a);
+  font-variant-numeric: tabular-nums;
+}
+
+.insights-card-value--text {
+  font-size: 1.02rem;
+  padding-top: 8px;
+}
+
+.insights-card-detail {
+  color: var(--ink-2, #364a63);
+  font-size: 0.84rem;
+}
+
+/* ---------- Gráfica por día (CSS) ---------- */
+
+.insights-chart-card,
+.insights-table-card {
+  padding: 18px;
+}
+
+.insights-section-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  margin-bottom: 14px;
+}
+
+.insights-chart {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+  min-height: 170px;
+}
+
+.insights-chart-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.insights-chart-count {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--accent-dark, #0a5f55);
+  min-height: 1em;
+}
+
+.insights-chart-track {
+  width: 100%;
+  height: 110px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-bottom: 1px solid var(--border, #d9e1eb);
+}
+
+.insights-chart-bar {
+  width: min(28px, 70%);
+  min-height: 0;
+  border-radius: 6px 6px 0 0;
+  background: var(--accent, #0e7a6d);
+  transition: height 160ms ease;
+}
+
+.insights-chart-label {
+  font-size: 0.7rem;
+  color: var(--muted, #68798e);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* ---------- Tabla de historial ---------- */
+
+.insights-table-wrap {
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+
+.insights-table {
+  min-width: 860px;
+}
+
+.insights-badge {
+  font-size: 0.74rem;
+}
+
+.insights-error {
+  display: inline-block;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  color: var(--danger, #b42318);
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 1000px) {
+  .insights-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .insights-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .insights-chart {
+    gap: 4px;
+    min-height: 150px;
+  }
+
+  .insights-chart-label {
+    font-size: 0.62rem;
+  }
+
+  .insights-chart-track {
+    height: 90px;
+  }
+
+  .insights-chart-card,
+  .insights-table-card {
+    padding: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .insights-chart-bar {
+    transition-duration: 0.01ms;
+  }
+}

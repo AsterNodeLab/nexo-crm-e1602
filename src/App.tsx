@@ -12,6 +12,7 @@ import Integrations from './modules/integrations/Integrations';
 import Agents from './modules/agents/Agents';
 import Chatbot from './modules/chatbot/Chatbot';
 import Settings from './modules/settings/Settings';
+import Insights from './modules/insights/Insights';
 
 /**
  * Raíz del CRM (se monta solo con sesión iniciada; ver AppRoot.tsx). El estado
@@ -52,6 +53,7 @@ function CrmApp() {
       {view === 'integraciones' && <Integrations onNavigate={navigate} />}
       {view === 'agentes' && <Agents />}
       {view === 'chatbot' && <Chatbot />}
+      {view === 'analitica' && <Insights />}
       {view === 'configuracion' && <Settings />}
 
       {toast && (

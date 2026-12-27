@@ -47,14 +47,21 @@
 - [ ] Aislamiento entre dos cuentas (RLS) — políticas aplicadas; falta la segunda cuenta de prueba.
 - [ ] Probar Realtime con dos sesiones/dispositivos (suscripción: «Tiempo real: conectado» ya visible).
 
-### Fase 2 — CRM conectado
+### Fase 2 — CRM conectado (Telegram ✅; Vercel pendiente de Kevin)
+- [x] **Telegram real bidireccional** probado en vivo (2026-12-27): mensajes de `@crm_e16012_bot` entran a la bandeja vía webhook + Realtime (contacto creado, conversación reutilizada) y las respuestas del CRM se entregan al chat vía Edge Function con sesión del operador. Bienvenida automática al `/start`.
+- [x] Edge Functions desplegadas: `channels-webhook` (sin JWT de gateway; secreto `k` en URL + validación de operador en envíos) y `ai-chat` (con JWT).
+- [x] Variables `VITE_SUPABASE_*` como secreto/variable de GitHub Actions (GitHub Pages sirve la app con conexión a la nube).
 - [ ] Vercel: completar verificación GitHub scope `AsterNodeLab` (manual, Kevin) e importar repo.
-- [ ] Telegram real bidireccional (token de BotFather → secretos → desplegar `channels-webhook`).
-- [ ] Desplegar Edge Functions y fijar variables `VITE_SUPABASE_*` como secretos de GitHub Actions/Vercel.
-- [ ] Human-in-the-loop a nivel servidor (hoy solo estados/concepto en UI).
+- [ ] Rotar el token de Telegram en @BotFather (`/revoke`) — se pegó en el chat de trabajo; al rotarlo, actualizar el secreto `TELEGRAM_BOT_TOKEN` en Supabase.
 
-### Fase 3 — CRM inteligente
-- [ ] OpenRouter como proveedor inicial (adaptador), copiloto con herramientas, clasificación estructurada (Zod), agente de recepción/ventas/soporte, registro de ejecuciones y límites.
+### Fase 3 — CRM inteligente (código completo; IA real pendiente de llave)
+- [x] **OpenRouter** como proveedor en `ai-chat` (también ChatGPT/Claude), con `agent_runs` (tokens, latencia, status) y política honesta sin llave (demo registrado como error `missing_api_key`).
+- [x] **Copiloto** con herramientas controladas (`pipeline_summary`, `waiting_conversations`, `new_contacts`, `ai_usage_hint`) y orden Edge → herramienta → motor local; JWT desde la sesión del CRM.
+- [x] **Clasificación** por reglas (`src/lib/classify.ts`, categorías del megaprompt con motivos y confianza) visible en la bandeja.
+- [x] **Human-in-the-Loop**: `ai_mode` por conversación (Humano/Copiloto/Autónomo) persistente en BD, «Sugerir respuesta» que nunca envía solo, bloqueo en modo Humano, pausa de agentes por vista.
+- [x] **AI Control Tower** (`Analítica IA`): ejecuciones/tokens/latencia desde `agent_runs`; costo mostrado como no disponible (sin lista de precios), jamás inventado.
+- [ ] Activar IA real: llave de OpenRouter como secreto `OPENROUTER_API_KEY` (acción de Kevin, nunca en chat/repo).
+- [ ] Envío autónomo real y rol de agente (recepción/ventas/soporte) como ejecuciones server-side: hoy el autónomo es parcial.
 
 ### Fase 4 — Automatización y ventas
 - [ ] Workflows n8n importables (JSON) + Automation Center, pipeline de 7 etapas configurable, tareas programadas, reportes.

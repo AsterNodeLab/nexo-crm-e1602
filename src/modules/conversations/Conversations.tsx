@@ -4,6 +4,8 @@ import { CHANNELS, CONVERSATION_STATUSES, PRIORITIES } from '../../types';
 import type { Channel, Conversation, ConversationStatus, Priority } from '../../types';
 import { useCrm } from '../../context/CrmContext';
 import { useCrmRealtime } from '../../hooks/useCrmRealtime';
+import { getSupabase, supabaseConfig } from '../../lib/supabase';
+import { clasificarConversacion } from '../../lib/classify';
 import './Conversations.css';
 
 type StatusFilter = 'Todos' | ConversationStatus;
@@ -84,6 +86,68 @@ function parseTags(text: string): string[] {
     .filter((tag) => tag !== '');
 }
 
+// ---------------------------------------------------------------------------
+// Fase 3 (HITL): modo IA por conversación + clasificación visual
+// ---------------------------------------------------------------------------
+//
+// `ai_mode` es la columna nueva de `conversations` ('human' | 'copilot' |
+// 'autonomous', migración 20261227150000). Al momento de esta edición ni
+// `src/types.ts` ni `crmRepository.ts` la mapean todavía, así que aquí se lee
+// y se actualiza con consulta directa a Supabase filtrando por `id` (las
+// políticas RLS garantizan que solo se toca la conversación del usuario).
+// Cuando el repo la mapee, este bloque se puede mover allí sin cambiar la UI.
+
+type AiMode = 'human' | 'copilot' | 'autonomous';
+
+const AI_MODE_OPTIONS: { value: AiMode; label: string; description: string }[] = [
+  { value: 'human', label: 'Humano', description: 'La IA no responde sola' },
+  { value: 'copilot', label: 'Copiloto', description: 'La IA sugiere, tú envías' },
+  {
+    value: 'autonomous',
+    label: 'Autónomo',
+    description: 'La IA puede responder dentro de límites (Fase 3 parcial)',
+  },
+];
+
+const AI_MODE_DESCRIPTIONS: Record<AiMode, string> = {
+  human: 'La IA no responde sola',
+  copilot: 'La IA sugiere, tú envías',
+  autonomous: 'La IA puede responder dentro de límites (Fase 3 parcial)',
+};
+
+function isAiMode(value: unknown): value is AiMode {
+  return value === 'human' || value === 'copilot' || value === 'autonomous';
+}
+
+// La clasificación visual usa el módulo oficial `src/lib/classify.ts`
+// (`clasificarConversacion`): reglas por palabras clave, sin IA externa.
+// Devuelve categoría + nivel de confianza (alta/media/baja) + motivos.
+
+/**
+ * Borrador local (plantilla, sin IA real): saludo con el primer nombre del
+ * contacto y referencia breve a su último mensaje. Solo se coloca en el
+ * textarea; jamás se envía solo (human-in-the-loop real).
+ */
+function buildLocalDraft(contactName: string, lastContactText: string, category: string): string {
+  const firstName = contactName.trim().split(/\s+/)[0] || 'Hola';
+  const excerpt = lastContactText.trim().replace(/\s+/g, ' ').slice(0, 90);
+  const reference = excerpt !== '' ? ` sobre «${excerpt}»` : '';
+
+  if (category === 'Quejas') {
+    return `Hola, ${firstName}. Gracias por escribirnos y lamento la molestia. Reviso tu caso${reference} y te confirmo el siguiente paso a la brevedad.`;
+  }
+  if (category === 'Ventas') {
+    return `Hola, ${firstName}. Gracias por tu interés. Con base en tu mensaje${reference}, te preparo la información de precios y condiciones y te la comparto para tu revisión.`;
+  }
+  if (category === 'Soporte') {
+    return `Hola, ${firstName}. Gracias por avisarnos. Reviso lo que me comentas${reference} y te ayudo a resolverlo paso a paso.`;
+  }
+  if (category === 'Urgencias' || category === 'Facturación') {
+    return `Hola, ${firstName}. Claro que sí, te doy seguimiento a tu mensaje${reference}. Te confirmo el estatus y la fecha estimada a la brevedad.`;
+  }
+  return `Hola, ${firstName}. Gracias por tu mensaje${reference}. Con gusto te ayudo: ¿me confirmas el detalle que necesitas para avanzar?`;
+}
+
 export default function Conversations() {
   const {
     contacts,
@@ -117,6 +181,12 @@ export default function Conversations() {
     conversationId: null,
     text: '',
   });
+  // Fase 3: modo IA por conversación (leído/escrito directo por `ai_mode`,
+  // ver nota arriba) y pausa de emergencia SOLO de esta vista.
+  const [aiModes, setAiModes] = useState<Record<string, AiMode>>({});
+  const [aiModeLoadingId, setAiModeLoadingId] = useState<string | null>(null);
+  const [aiModeSaving, setAiModeSaving] = useState(false);
+  const [agentsPaused, setAgentsPaused] = useState(false);
   const [showNewForm, setShowNewForm] = useState(false);
   const [newContactId, setNewContactId] = useState('');
   const [newChannel, setNewChannel] = useState<Channel>('WhatsApp');
@@ -187,6 +257,134 @@ export default function Conversations() {
       container.scrollTop = container.scrollHeight;
     }
   }, [selectedConversationId, selectedMessagesCount]);
+
+  // Lee `ai_mode` de la conversación seleccionada (consulta directa; el repo
+  // aún no la mapea — ver nota en las constantes de arriba). Default de la BD:
+  // 'copilot', que se asume mientras carga o si la consulta no está disponible.
+  const selectedAiMode: AiMode =
+    (selectedConversationId ? aiModes[selectedConversationId] : undefined) ?? 'copilot';
+  const aiModeLoading =
+    selectedConversationId !== null &&
+    aiModeLoadingId === selectedConversationId &&
+    aiModes[selectedConversationId] === undefined;
+
+  useEffect(() => {
+    if (!selectedConversationId) return;
+    if (!supabaseConfig.ok) return;
+    if (aiModes[selectedConversationId] !== undefined) return;
+
+    let cancelled = false;
+    setAiModeLoadingId(selectedConversationId);
+    void (async () => {
+      try {
+        const { data, error } = await getSupabase()
+          .from('conversations')
+          .select('ai_mode')
+          .eq('id', selectedConversationId)
+          .maybeSingle();
+        if (cancelled) return;
+        if (error) throw error;
+        const mode = isAiMode(data?.ai_mode) ? data.ai_mode : 'copilot';
+        setAiModes((prev) => ({ ...prev, [selectedConversationId]: mode }));
+      } catch (error) {
+        if (cancelled) return;
+        console.error('No se pudo leer el modo IA de la conversación:', error);
+        setAiModes((prev) => ({ ...prev, [selectedConversationId]: 'copilot' }));
+        showToast(
+          'No se pudo leer el modo IA. Se asume Copiloto; revisa tu conexión e inténtalo de nuevo.',
+          'error',
+        );
+      } finally {
+        if (!cancelled) {
+          setAiModeLoadingId((current) =>
+            current === selectedConversationId ? null : current,
+          );
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // `aiModes` se consulta como caché; la intención es cargar una vez por id.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedConversationId]);
+
+  // Clasificación visual oficial (`src/lib/classify.ts`): categoría +
+  // confianza (alta/media/baja) + motivos, sobre los mensajes del contacto.
+  const classification = useMemo(() => {
+    if (!selectedConversation) return null;
+    return clasificarConversacion(selectedConversation, selectedContact?.fullName);
+  }, [selectedConversation, selectedContact]);
+
+  const lastContactMessageText = useMemo(() => {
+    if (!selectedConversation) return '';
+    const found = [...selectedConversation.messages]
+      .reverse()
+      .find((message) => message.sender === 'contact');
+    return found?.text ?? getLastMessageText(selectedConversation);
+  }, [selectedConversation]);
+
+  async function handleAiModeChange(mode: AiMode) {
+    if (!selectedConversation || aiModeSaving) return;
+    const conversationId = selectedConversation.id;
+    const previous = aiModes[conversationId] ?? 'copilot';
+    if (previous === mode) return;
+
+    // Optimista en esta vista; la persistencia es directa sobre `ai_mode`.
+    setAiModes((prev) => ({ ...prev, [conversationId]: mode }));
+
+    if (!supabaseConfig.ok) {
+      showToast('Supabase no está configurado: el modo IA no se podrá guardar en la nube.', 'error');
+      return;
+    }
+
+    setAiModeSaving(true);
+    try {
+      const { data, error } = await getSupabase()
+        .from('conversations')
+        .update({ ai_mode: mode })
+        .eq('id', conversationId)
+        .select('id');
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error('Sin filas actualizadas');
+      const label = AI_MODE_OPTIONS.find((option) => option.value === mode)?.label ?? mode;
+      showToast(`Modo IA actualizado a ${label}.`);
+    } catch (error) {
+      console.error('No se pudo guardar el modo IA en la nube:', error);
+      setAiModes((prev) => ({ ...prev, [conversationId]: previous }));
+      showToast('No se pudo guardar el modo IA. Se restauró el modo anterior.', 'error');
+    } finally {
+      setAiModeSaving(false);
+    }
+  }
+
+  function handleSuggestDraft() {
+    if (!selectedConversation) return;
+
+    // Pausa de emergencia de la vista: ninguna acción IA se ejecuta.
+    if (agentsPaused) {
+      showToast('Agentes pausados en esta vista: reactívalos para sugerir respuestas.', 'error');
+      return;
+    }
+
+    // Bloqueo en modo Humano: honesto, sin generar ni enviar nada. Todavía
+    // no hay envío automático real en ningún modo (Fase 3 parcial).
+    if (selectedAiMode === 'human') {
+      showToast(
+        'Modo Humano: la IA no responde sola en esta conversación. Cambia a Copiloto para sugerir un borrador.',
+        'error',
+      );
+      return;
+    }
+
+    const category = classification?.categoria ?? 'Información general';
+    const draft = buildLocalDraft(selectedContactName, lastContactMessageText, category);
+    // Human-in-the-loop real: el borrador queda en el textarea para que la
+    // persona lo revise, lo edite y pulse Enviar. Nunca se envía solo.
+    setReplyDraft({ conversationId: selectedConversation.id, text: draft });
+    showToast('Borrador generado en el editor. Revísalo y pulsa Enviar tú mismo.');
+  }
 
   function handleSend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -446,6 +644,128 @@ export default function Conversations() {
               <p className="inbox-simulation-note" role="note">
                 Respuesta simulada: no se enviará a ninguna plataforma externa.
               </p>
+
+              {/* Fase 3: control de modo IA por conversación (HITL). */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                  padding: '12px 14px',
+                  border: '1px solid var(--border, #d9e1eb)',
+                  borderRadius: 9,
+                  background: 'var(--surface-2, #edf1f6)',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  }}
+                >
+                  <div role="group" aria-label="Modo IA de esta conversación">
+                    <span
+                      style={{
+                        display: 'block',
+                        fontSize: '0.82rem',
+                        fontWeight: 650,
+                        color: 'var(--ink-2, #364a63)',
+                        marginBottom: 6,
+                      }}
+                    >
+                      Modo IA {aiModeLoading ? '· cargando…' : ''}
+                    </span>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {AI_MODE_OPTIONS.map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          className={`inbox-status-btn${
+                            selectedAiMode === option.value ? ' inbox-status-btn--active' : ''
+                          }`}
+                          aria-pressed={selectedAiMode === option.value}
+                          title={option.description}
+                          disabled={aiModeSaving}
+                          onClick={() => void handleAiModeChange(option.value)}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <label
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      fontSize: '0.85rem',
+                      fontWeight: 650,
+                      color: agentsPaused ? 'var(--danger, #b42318)' : 'var(--ink-2, #364a63)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={agentsPaused}
+                      onChange={(event) => setAgentsPaused(event.target.checked)}
+                    />
+                    Pausar agentes
+                  </label>
+                </div>
+
+                <p className="inbox-muted" role="status">
+                  {AI_MODE_DESCRIPTIONS[selectedAiMode]}.
+                  {agentsPaused
+                    ? ' Agentes pausados en esta vista: los botones de IA están deshabilitados. La pausa global real por workspace queda pendiente para la Fase 5.'
+                    : ' Todavía no hay envío automático real: cualquier borrador lo envías tú.'}
+                </p>
+                {selectedAiMode === 'human' && !agentsPaused && (
+                  <p className="inbox-muted" role="status">
+                    En modo Humano, «Sugerir respuesta» no genera borradores: la IA no participa
+                    en esta conversación.
+                  </p>
+                )}
+
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    gap: 10,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={agentsPaused}
+                    title={
+                      agentsPaused
+                        ? 'Agentes pausados en esta vista'
+                        : selectedAiMode === 'human'
+                          ? 'Bloqueado en modo Humano: la IA no responde sola'
+                          : 'Genera un borrador en el editor; tú lo revisas y lo envías'
+                    }
+                    onClick={handleSuggestDraft}
+                  >
+                    Sugerir respuesta
+                  </button>
+                  {classification && (
+                    <span
+                      className="badge"
+                      title={classification.motivos.join(' · ')}
+                    >
+                      {classification.categoria} · confianza {classification.confianza}
+                    </span>
+                  )}
+                  <span className="inbox-muted">
+                    El borrador se escribe en el editor; nunca se envía solo.
+                  </span>
+                </div>
+              </div>
 
               <div
                 ref={messagesRef}

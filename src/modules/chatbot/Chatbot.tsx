@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { useCrm } from '../../context/CrmContext';
 import { useIntegrationsSettings } from '../../integrations/useSettings';
+import { ejecutarHerramienta, detectarHerramienta } from '../../lib/aiTools';
+import { getSupabase } from '../../lib/supabase';
 import type { AgentProviderId } from '../../integrations/settings';
 import { OPPORTUNITY_STAGES } from '../../types';
 import type {
@@ -616,16 +618,29 @@ export default function Chatbot() {
   async function resolveAnswer(question: string): Promise<ResolvedAnswer> {
     const local = answerLocally(question, snapshot);
 
+    // Herramienta local (lib/aiTools): si la pregunta es una frecuente y la
+    // Edge Function no aplica, no está configurada o falla, responde la
+    // herramienta mostrando sus referencias (refs). Orden de vías:
+    // Edge Function -> herramienta local -> motor local (answerLocally).
+    const toolName = detectarHerramienta(question);
+    const tool = toolName ? ejecutarHerramienta(toolName, snapshot) : null;
+    const toolAnswer = (viaLabel: string, nota?: string): ResolvedAnswer => ({
+      text: [tool?.title, tool?.text, nota].filter(Boolean).join('\n\n'),
+      sources: tool && tool.refs.length > 0 ? tool.refs : [tool?.title ?? 'Herramienta local'],
+      viaLabel,
+    });
+
     if (provider === 'demo') {
       await wait(450);
+      if (tool) return toolAnswer('Motor local');
       return { ...local, viaLabel: 'Motor local' };
     }
 
     if (provider === 'meta-muse') {
       await wait(450);
       return {
-        text: `${local.text}\n\nNota: elegiste Meta Muse, pero su API pública aún no está disponible; esta respuesta viene del motor local (demo) usando solo datos de tu CRM.`,
-        sources: local.sources,
+        text: `${tool ? [tool.title, tool.text].join('\n\n') : local.text}\n\nNota: elegiste Meta Muse, pero su API pública aún no está disponible; esta respuesta viene del motor local (demo) usando solo datos de tu CRM.`,
+        sources: tool && tool.refs.length > 0 ? tool.refs : local.sources,
         viaLabel: 'Meta Muse · demo local',
       };
     }
@@ -635,26 +650,50 @@ export default function Chatbot() {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 20000);
       try {
+        // Contrato ai-chat: POST { provider, message } con el JWT de la
+        // sesión del dueño. La función inyecta su propio contexto acotado
+        // (contactos/conversaciones/oportunidades) y registra en
+        // agent_runs; aquí NO se adjuntan datos del CRM. La llave del
+        // proveedor de IA nunca sale del navegador: vive como secreto de
+        // la Edge Function.
+        const { data: sesionData } = await getSupabase().auth.getSession();
+        const jwt = sesionData.session?.access_token;
+        if (!jwt) {
+          throw new Error('Sin sesión activa para llamar a la Edge Function.');
+        }
         const response = await fetch(agent.edgeFunctionUrl.trim(), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${jwt}`,
+          },
           body: JSON.stringify({ provider, message: question }),
           signal: controller.signal,
         });
         if (!response.ok) {
           throw new Error(`La Edge Function respondió con estado ${response.status}.`);
         }
-        const payload = (await response.json()) as { answer?: unknown };
+        const payload = (await response.json()) as { answer?: unknown; model?: unknown };
         if (typeof payload.answer === 'string' && payload.answer.trim()) {
+          const sources = ['Tu Edge Function configurada'];
+          if (typeof payload.model === 'string' && payload.model.trim()) {
+            sources.push(`Modelo: ${payload.model.trim()}`);
+          }
           return {
             text: payload.answer.trim(),
-            sources: ['Tu Edge Function configurada'],
+            sources,
             viaLabel: 'Vía Edge Function',
           };
         }
         throw new Error('La Edge Function no devolvió un campo «answer» válido.');
       } catch {
         await wait(250);
+        if (tool) {
+          return toolAnswer(
+            'Respaldo local',
+            'No pude contactar tu Edge Function; esta respuesta viene de respaldo local, solo con datos de tu CRM.',
+          );
+        }
         return {
           text: `${local.text}\n\nNo pude contactar tu Edge Function; esta respuesta viene de respaldo local, solo con datos de tu CRM.`,
           sources: local.sources,
@@ -666,6 +705,7 @@ export default function Chatbot() {
     }
 
     await wait(450);
+    if (tool) return toolAnswer('Motor local');
     return { ...local, viaLabel: 'Motor local' };
   }
 

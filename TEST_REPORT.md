@@ -52,16 +52,16 @@
 - **Obtenido:** «Falta configurar la conexión con Supabase» listando `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`, con instrucciones de corrección. Sin errores de consola.
 - **Nota:** un BOM UTF-8 al inicio de `.env.local` (creado con PowerShell 5.1) rompía la primera variable; se reescribió sin BOM y la app lo tomó bien.
 
-### 9. Telegram bidireccional — 🔧 En curso (Fase 2)
+### 9. Telegram bidireccional — ✅ Verificado en vivo (Fase 2)
 
 - **Esperado:** mensaje real recibido en la bandeja y respuesta del CRM entregada al chat.
-- **Obtenido hasta ahora:**
-  - Bot `@crm_e16012_bot` (“CRM E1601.2”) verificado con `getMe`.
-  - Edge Function `channels-webhook` desplegada con secretos del proyecto (`TELEGRAM_BOT_TOKEN`, `CRM_OWNER_ID`, `N8N_INBOUND_SECRET`) — valores nunca en el repo.
-  - Webhook registrado en Telegram (`setWebhook` ok, `pending_update_count=0`, sin `last_error_message`).
-  - La función valida la clave `?k=` en la URL (Telegram no permite headers), fija `owner_id` en cada insert (RLS), responde la bienvenida al `/start` y expone `action=send` (exige sesión del operador) para entregar respuestas reales desde la bandeja.
-  - Build de la app con el puente de salida: ✅ exit 0.
-- **Falta para cerrar:** mensaje real del usuario al bot (verificación en bandeja vía Realtime) y respuesta desde el CRM recibida en Telegram. El token se pegó una vez en el chat: **revocar en @BotFather (`/revoke`) y generar uno nuevo** tras la prueba, rotándolo también en el secreto de Supabase.
+- **Obtenido (evidencia 2026-12-27):**
+  - Bot `@crm_e16012_bot` verificado (`getMe`); webhook registrado (`setWebhook` ok).
+  - Incidente 401 resuelto en dos capas: (a) la clave `k` de la URL no coincidía con el secreto inicial → se regeneró el secreto y se re-registró el webhook en la misma operación (`pending=0`, sin `last_error_message`); (b) el gateway JWT de Supabase bloqueaba a Telegram → función redesplegada con `--no-verify-jwt` (la función valida `k` en entrantes y la sesión del operador en envíos).
+  - Entrada real: mensaje «Hola, quiero una cotización» (chat `1989776731`, Vincent Puiz) creó contacto y conversación en la bandeja; un segundo mensaje («hola») apareció solo vía Realtime.
+  - Salida real: respuesta escrita en la bandeja entregada a Telegram + mensaje saliente de prueba directo a la API (`sendMessage ok`, message_id=4 y 6).
+  - Diagnóstico con mensaje simulado al webhook: `ok=True processed=1`, contacto de prueba visible en la bandeja (identificado como tal).
+- **Pendiente de higiene:** el token se pegó en el chat de trabajo → **revocar en @BotFather (`/revoke`)**, generar uno nuevo y rotarlo con `supabase secrets set TELEGRAM_BOT_TOKEN=…` (acción de Kevin cuando quiera; el bot sigue operando con el actual).
 
 ### 3. Migraciones en remoto — ✅
 
