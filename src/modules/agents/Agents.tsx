@@ -16,6 +16,7 @@ export default function Agents() {
   const { settings, updateAgent } = useIntegrationsSettings();
   const { contacts, conversations, opportunities } = useCrm();
   const [probando, setProbando] = useState<Record<AgentProviderId, boolean>>({
+    openrouter: false,
     'meta-muse': false,
     claude: false,
     chatgpt: false,

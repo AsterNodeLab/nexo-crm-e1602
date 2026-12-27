@@ -15,7 +15,7 @@ export type ChannelId =
   | 'web'
   | 'n8n';
 
-export type AgentProviderId = 'meta-muse' | 'claude' | 'chatgpt';
+export type AgentProviderId = 'openrouter' | 'meta-muse' | 'claude' | 'chatgpt';
 
 export interface ChannelConfig {
   id: ChannelId;
@@ -203,6 +203,21 @@ export const AGENT_META: Record<
   AgentProviderId,
   { name: string; vendor: string; description: string; defaultModel: string; models: string[]; docs: string }
 > = {
+  openrouter: {
+    name: 'OpenRouter · Mistral',
+    vendor: 'OpenRouter (Mistral AI)',
+    description:
+      'Modelo Mistral vía OpenRouter (proveedor por defecto de Nexo). La llave vive solo como secreto en la Edge Function ai-chat; aquí solo se configura el modo.',
+    defaultModel: 'mistralai/mistral-small-2603',
+    models: [
+      'mistralai/mistral-small-2603',
+      'mistralai/mistral-small-2603:batch',
+      'mistralai/mistral-small-3.1-24b-instruct',
+      'mistralai/mistral-medium-3-5',
+      'mistralai/mistral-large-2512',
+    ],
+    docs: 'https://openrouter.ai/docs',
+  },
   'meta-muse': {
     name: 'Muse (Meta)',
     vendor: 'Meta',
@@ -235,6 +250,17 @@ export const DEFAULT_SETTINGS: IntegrationsSettings = {
   supabaseAnonKey: '',
   channels: channelDefaults(),
   agents: {
+    openrouter: {
+      id: 'openrouter',
+      enabled: true,
+      apiKey: '',
+      model: 'mistralai/mistral-small-2603',
+      temperature: 0.4,
+      systemPrompt:
+        'Eres el asistente del CRM Nexo. Responde SOLO con información de los datos del CRM que se te entregan. Si algo no está en esos datos, dilo claramente y no inventes.',
+      mode: 'edge-function',
+      edgeFunctionUrl: 'https://qqxhmjdzshqqiyzwvhnm.supabase.co/functions/v1/ai-chat',
+    },
     'meta-muse': {
       id: 'meta-muse',
       enabled: false,
@@ -270,7 +296,7 @@ export const DEFAULT_SETTINGS: IntegrationsSettings = {
     },
   },
   chatbot: {
-    provider: 'chatgpt',
+    provider: 'openrouter',
     greeting: 'Hola, soy el asistente de Nexo CRM. Pregúntame por tus contactos, conversaciones u oportunidades: solo respondo con datos de tu CRM.',
   },
 };

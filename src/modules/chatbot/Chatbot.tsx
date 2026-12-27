@@ -782,6 +782,7 @@ export default function Chatbot() {
               aria-describedby="chatbotui-provider-hint"
             >
               <option value="demo">Demo local (motor del CRM)</option>
+              <option value="openrouter">OpenRouter · Mistral (por defecto)</option>
               <option value="chatgpt">ChatGPT (OpenAI)</option>
               <option value="claude">Claude (Anthropic)</option>
               <option value="meta-muse">Meta Muse (Meta) — demo local</option>
