@@ -1,17 +1,29 @@
 /**
  * POST /api/telegram/webhook — receptor de Telegram en Vercel.
  *
- * Secrets de servidor (Vercel → Settings → Environment Variables):
+ * Variables de servidor requeridas (Settings → Environment Variables):
  *   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CRM_OWNER_ID,
  *   TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET
+ * La propia app también usa SUPABASE_ANON_KEY para validar la sesión del
+ * operador en /api/telegram/send.
  *
- * Telegram firma con el secreto en `x-telegram-bot-api-secret-token`;
- * además aceptamos `?k=<secreto>` por compatibilidad con el setup manual.
- * Guarda con idempotencia: la clave `tg-in-<update_id>` evita duplicados
- * si Telegram reintenta la entrega.
+ * URL pública del webhook (sin secretos):
+ *   https://nexo-crm-e1602.vercel.app/api/telegram/webhook
  *
- * Prioridad de procesamiento: guarda PRIMERO en Supabase y responde 200
- * rápido; la bienvenida y la cola saliente se procesan después.
+ * Contrato con Telegram:
+ *   - Valida el secreto en el header `x-telegram-bot-api-secret-token`
+ *     (y, por compatibilidad, en `?k=`). Sin secreto correcto → 401.
+ *   - Responde 200 RÁPIDO: solo valida el secreto y encola el procesado
+ *     con `waitUntil`. Telegram nunca espera a la BD (eso causaba
+ *     "Read timeout expired" con 3 updates pendientes).
+ *   - Idempotencia: `tg-in-<update_id>` como clave única de la cola;
+ *     si Telegram reintenta el mismo update, no se duplica el mensaje.
+ *
+ * Rotación del secreto:
+ *   1. Genera un valor nuevo y ponlo en TELEGRAM_WEBHOOK_SECRET (Vercel).
+ *   2. Redepliega.
+ *   3. Ejecuta setWebhook con secret_token = valor nuevo.
+ *   4. El secreto viejo deja de servir en cuanto se redepliega (401).
  */
 import {
   clienteDesdeEntorno,
@@ -21,6 +33,7 @@ import {
   responderBienvenidaTelegram,
 } from '../../lib/channels/crm.ts';
 import { parseTelegramUpdate } from '../../lib/channels/telegram.ts';
+import { waitUntil } from '@vercel/functions';
 
 export const config = { runtime: 'nodejs' };
 
@@ -47,6 +60,50 @@ function secretoValido(req: Peticion, url: URL): boolean {
   return porHeader === esperado || porQuery === esperado;
 }
 
+/** Procesado completo (fuera de la ruta crítica del ack). Nunca lanza. */
+async function procesarEnSegundoPlano(entrante: ReturnType<typeof parseTelegramUpdate>): Promise<void> {
+  if (!entrante) return;
+  try {
+    const cliente = clienteDesdeEntorno({
+      SUPABASE_URL: process.env.SUPABASE_URL,
+      SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+      CRM_OWNER_ID: process.env.CRM_OWNER_ID,
+      TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
+    });
+
+    // Idempotencia ANTES de guardar: si Telegram reenvía el mismo update,
+    // la clave tg-in-<update_id> ya existirá y no duplicamos el mensaje.
+    const claveEntrada = `tg-in-${entrante.updateId || `${entrante.chatId}-${Date.now()}`}`;
+    const { supabase } = cliente;
+    const { data: yaGuardado } = await supabase
+      .from('outbound_messages')
+      .select('id')
+      .eq('idempotency_key', claveEntrada)
+      .maybeSingle();
+    if (yaGuardado) return;
+
+    const { contactId, conversationId } = await guardarEntranteTelegram(cliente, entrante);
+
+    await encolarSaliente(cliente, {
+      conversationId,
+      contactId,
+      canal: 'Telegram',
+      externalRef: entrante.chatId,
+      text: entrante.texto,
+      idempotencyKey: claveEntrada,
+    }).catch(() => undefined);
+
+    await responderBienvenidaTelegram(cliente, conversationId, entrante.chatId, entrante.texto);
+    // Drena salientes vencidos (reintentos) aprovechando la actividad.
+    await procesarColaSaliente(cliente, { limite: 10 });
+  } catch (error) {
+    console.error(
+      '[telegram-webhook] procesado en fondo falló:',
+      error instanceof Error ? error.message : error,
+    );
+  }
+}
+
 export default async function handler(req: Peticion): Promise<Response> {
   try {
     if (req.method !== 'POST') {
@@ -60,50 +117,12 @@ export default async function handler(req: Peticion): Promise<Response> {
 
     const entrante = parseTelegramUpdate(req.body);
     if (!entrante) {
-      // Updates sin texto (ediciones, callbacks…) se reconocen sin guardar.
       return json(200, { ok: true, ignored: true });
     }
 
-    const cliente = clienteDesdeEntorno({
-      SUPABASE_URL: process.env.SUPABASE_URL,
-      SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
-      CRM_OWNER_ID: process.env.CRM_OWNER_ID,
-      TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
-    });
-
-    const { contactId, conversationId } = await guardarEntranteTelegram(cliente, entrante);
-
-    // Reintentos de la cola: cada mensaje entrante aprovecha para drenar
-    // salientes vencidos (el bot "se despierta" con actividad real).
-    await procesarColaSaliente(cliente, { limite: 10 }).catch((error: unknown) => {
-      console.error('[telegram-webhook] flush falló:', error instanceof Error ? error.message : error);
-    });
-
-    const bienvenida = await responderBienvenidaTelegram(
-      cliente,
-      conversationId,
-      entrante.chatId,
-      entrante.texto,
-    );
-
-    // Registro idempotente del entrante en la cola como evidencia de entrega
-    // (status sent inmediato: el mensaje YA quedó en el CRM; no se reenvía).
-    await encolarSaliente(cliente, {
-      conversationId,
-      contactId,
-      canal: 'Telegram',
-      externalRef: entrante.chatId,
-      text: entrante.texto,
-      idempotencyKey: `tg-in-${entrante.updateId || `${conversationId}-${Date.now()}`}`,
-    }).catch(() => undefined);
-
-    return json(200, {
-      ok: true,
-      contactId,
-      conversationId,
-      processed: 1,
-      welcomeSent: bienvenida,
-    });
+    // Ack inmediato: el guardado ocurre después, sin bloquear a Telegram.
+    waitUntil(procesarEnSegundoPlano(entrante));
+    return json(200, { ok: true, accepted: true, updateId: entrante.updateId });
   } catch (error) {
     const detalle = error instanceof Error ? error.message : 'Error interno';
     console.error('[telegram-webhook] Error:', detalle);
