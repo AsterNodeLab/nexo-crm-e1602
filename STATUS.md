@@ -51,7 +51,7 @@
 - [x] **Telegram real bidireccional** probado en vivo (2026-12-27): mensajes de `@crm_e16012_bot` entran a la bandeja vía webhook + Realtime (contacto creado, conversación reutilizada) y las respuestas del CRM se entregan al chat vía Edge Function con sesión del operador. Bienvenida automática al `/start`.
 - [x] Edge Functions desplegadas: `channels-webhook` (sin JWT de gateway; secreto `k` en URL + validación de operador en envíos) y `ai-chat` (con JWT).
 - [x] Variables `VITE_SUPABASE_*` como secreto/variable de GitHub Actions (GitHub Pages sirve la app con conexión a la nube).
-- [ ] Vercel: completar verificación GitHub scope `AsterNodeLab` (manual, Kevin) e importar repo.
+- [x] **Vercel publicado** (2026-12-27): fork `DanielGold34/nexo-crm-e1602` importado en el equipo E16012, variables `VITE_SUPABASE_*` cargadas en el proyecto y despliegue de producción verificado en **https://nexo-crm-e1602.vercel.app** (login de Nexo CRM cargando contra Supabase, sin errores de consola). La protección de despliegue (SSO) de Vercel aplica a las URLs únicas por despliegue; el dominio de producción es público. Nota de sincronización: el dorado de trabajo sigue siendo `AsterNodeLab/nexo-crm-e1602`; el fork de DanielGold34 quedó sincronizado al momento del despliegue y deberá resincronizarse tras cada push relevante (o migrarse el proyecto de Vercel al repo original cuando el scope `AsterNodeLab` quede instalado en la sesión correcta).
 - [ ] Rotar el token de Telegram en @BotFather (`/revoke`) — se pegó en el chat de trabajo; al rotarlo, actualizar el secreto `TELEGRAM_BOT_TOKEN` en Supabase.
 
 ### Fase 3 — CRM inteligente (código completo; IA real pendiente de llave)
