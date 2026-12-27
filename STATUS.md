@@ -35,14 +35,16 @@
 
 ## Pendiente por fase (megaprompt §27)
 
-### Fase 1 — Núcleo (en curso)
+### Fase 1 — Núcleo (código completo; falta cierre con sesión real)
 - [x] Proyecto, interfaz, BD, contactos, bandeja, mensajes, etiquetas, estados, demo.
-- [ ] **Empresas** (módulo nuevo sobre datos reales de contactos).
-- [ ] **Tareas** (tabla + módulo; migración en curso).
-- [ ] **Supabase Realtime** en bandeja (hook + suscripción).
-- [ ] **Configuración** con diagnósticos y checklist de onboarding.
-- [ ] Probar login real y persistencia en nube con una cuenta.
-- [ ] Sembrar datos demo en Supabase (hoy las tablas remotas están vacías; la demo vive en localStorage).
+- [x] **Empresas** (módulo sobre datos derivados de contactos; sin tabla nueva).
+- [x] **Tareas** (tabla `tasks` + migración `20261227130000` aplicada + módulo con repositorio).
+- [x] **Supabase Realtime** (hook + `reload` expuesto en el contexto + migración de publicación `20261227140000` aplicada).
+- [x] **Configuración** con diagnósticos reales y checklist de onboarding.
+- [x] GitHub Pages con variables de entorno de Supabase (secreto/variable del repo) y `.env.local` sin BOM.
+- [ ] Probar login real y persistencia en nube con una cuenta (bloqueado por límite de correos de confirmación de Supabase; ver TEST_REPORT.md §1).
+- [ ] Sembrar datos demo en Supabase con esa cuenta (hoy las tablas remotas están vacías; la demo vive en localStorage).
+- [ ] Probar Realtime con dos sesiones/dispositivos.
 
 ### Fase 2 — CRM conectado
 - [ ] Vercel: completar verificación GitHub scope `AsterNodeLab` (manual, Kevin) e importar repo.

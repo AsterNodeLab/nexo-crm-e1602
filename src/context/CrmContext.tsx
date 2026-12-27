@@ -45,6 +45,12 @@ export interface CrmContextValue {
    */
   storageError: boolean;
   dismissStorageError: () => void;
+  /**
+   * Relee las tablas del usuario desde Supabase y reemplaza el estado local.
+   * Lo usan los módulos en tiempo real (Supabase Realtime) cuando otra
+   * sesión/dispositivo modifica los datos. No dispara escrituras.
+   */
+  reload: () => Promise<void>;
   /** Resuelve cuando terminan de guardarse los cambios pendientes. */
   waitForPendingWrites: () => Promise<void>;
   toast: string | null;
@@ -529,6 +535,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
     importData,
     storageError,
     dismissStorageError,
+    reload: resyncFromCloud,
     waitForPendingWrites,
     toast,
     toastTone,

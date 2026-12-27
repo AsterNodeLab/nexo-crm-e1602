@@ -1,0 +1,303 @@
+/* Nexo CRM — Configuración. Prefijo .settingscfg-; usa los tokens globales. */
+
+.settingscfg-root {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.settingscfg-panel {
+  padding: 1.375rem;
+}
+
+.settingscfg-head {
+  margin-bottom: 1.125rem;
+}
+
+.settingscfg-head h2 {
+  font-size: 1.15rem;
+  letter-spacing: -0.01em;
+}
+
+.settingscfg-head p {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-top: 0.375rem;
+  max-width: 72ch;
+  line-height: 1.55;
+}
+
+/* ---------- Filas de diagnóstico (Supabase) ---------- */
+
+.settingscfg-rows {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.settingscfg-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 280px) minmax(0, 1fr);
+  gap: 0.5rem 1.25rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.settingscfg-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.settingscfg-row dt {
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.settingscfg-row dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.settingscfg-value {
+  font-weight: 600;
+}
+
+.settingscfg-code {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.82em;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.1em 0.4em;
+  margin-right: 0.35rem;
+  overflow-wrap: anywhere;
+}
+
+.settingscfg-note {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.55;
+  margin-top: 1rem;
+}
+
+/* ---------- Checklist de primeros pasos ---------- */
+
+.settingscfg-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.settingscfg-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  padding: 1rem 1.125rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.settingscfg-step--done {
+  border-color: color-mix(in srgb, var(--success) 35%, transparent);
+  background: var(--success-soft);
+}
+
+.settingscfg-step-mark {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.9rem;
+  font-weight: 700;
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.settingscfg-step--done .settingscfg-step-mark {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+}
+
+.settingscfg-step-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.settingscfg-step-body strong {
+  color: var(--ink);
+  font-size: 0.95rem;
+}
+
+.settingscfg-step-body p {
+  color: var(--ink-2);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  margin-top: 0.25rem;
+}
+
+.settingscfg-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.settingscfg-badge--done {
+  background: var(--success);
+  color: #fff;
+}
+
+.settingscfg-badge--pending {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+}
+
+/* ---------- Seguridad ---------- */
+
+.settingscfg-security-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.settingscfg-security-list strong {
+  color: var(--ink);
+}
+
+/* ---------- Recursos oficiales ---------- */
+
+.settingscfg-links-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+@media (min-width: 720px) {
+  .settingscfg-links-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1150px) {
+  .settingscfg-links-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.settingscfg-link-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 1rem 1.125rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  background: var(--surface);
+}
+
+.settingscfg-link-card h3 {
+  font-size: 1rem;
+}
+
+.settingscfg-link-card p {
+  color: var(--ink-2);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.settingscfg-link-card .settingscfg-note {
+  margin-top: 0;
+  flex: 1;
+}
+
+.settingscfg-link-card a {
+  font-size: 0.88rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.settingscfg-link-card a:hover {
+  text-decoration: underline;
+}
+
+.settingscfg-phase {
+  align-self: flex-start;
+  display: inline-flex;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+}
+
+/* ---------- Reinicio de la demo local ---------- */
+
+.settingscfg-reset-confirm {
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  background: var(--warning-soft);
+  border-radius: var(--radius-sm);
+  padding: 1rem 1.125rem;
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.settingscfg-reset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+.settingscfg-result {
+  border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
+  background: var(--success-soft);
+  border-radius: var(--radius-sm);
+  padding: 0.85rem 1.125rem;
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  margin-bottom: 1rem;
+}
+
+@media (max-width: 640px) {
+  .settingscfg-panel {
+    padding: 1rem;
+  }
+
+  .settingscfg-row {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+
+  .settingscfg-step {
+    flex-wrap: wrap;
+  }
+
+  .settingscfg-badge {
+    margin-left: auto;
+  }
+}

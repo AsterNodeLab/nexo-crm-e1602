@@ -6,9 +6,12 @@ import Dashboard from './modules/dashboard/Dashboard';
 import Contacts from './modules/contacts/Contacts';
 import Conversations from './modules/conversations/Conversations';
 import Pipeline from './modules/opportunities/Pipeline';
+import Companies from './modules/companies/Companies';
+import Tasks from './modules/tasks/Tasks';
 import Integrations from './modules/integrations/Integrations';
 import Agents from './modules/agents/Agents';
 import Chatbot from './modules/chatbot/Chatbot';
+import Settings from './modules/settings/Settings';
 
 /**
  * Raíz del CRM (se monta solo con sesión iniciada; ver AppRoot.tsx). El estado
@@ -42,11 +45,14 @@ function CrmApp() {
 
       {view === 'dashboard' && <Dashboard onNavigate={navigate} />}
       {view === 'contactos' && <Contacts onNavigate={navigate} />}
+      {view === 'empresas' && <Companies onNavigate={navigate} />}
       {view === 'conversaciones' && <Conversations />}
       {view === 'pipeline' && <Pipeline />}
+      {view === 'tareas' && <Tasks />}
       {view === 'integraciones' && <Integrations onNavigate={navigate} />}
       {view === 'agentes' && <Agents />}
       {view === 'chatbot' && <Chatbot />}
+      {view === 'configuracion' && <Settings />}
 
       {toast && (
         <div

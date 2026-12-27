@@ -1,0 +1,387 @@
+.companies-root {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  color: var(--ink, #14233a);
+}
+
+.companies-header {
+  margin-bottom: 0;
+}
+
+.companies-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.companies-notice {
+  margin: 0;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--border, #d9e1eb);
+  border-left: 4px solid var(--accent, #0e7a6d);
+  border-radius: var(--radius-sm, 9px);
+  background: var(--accent-soft, #def0ec);
+  color: var(--ink-2, #364a63);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.companies-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (min-width: 1200px) {
+  .companies-layout--with-detail {
+    grid-template-columns: minmax(0, 1fr) 24.5rem;
+  }
+
+  .companies-detail {
+    position: sticky;
+    top: 1rem;
+  }
+}
+
+.companies-panel {
+  min-width: 0;
+  padding: 1.25rem;
+}
+
+.companies-toolbar {
+  margin-bottom: 1rem;
+}
+
+.companies-search {
+  flex: 1 1 16rem;
+  max-width: 28rem;
+}
+
+/* La regla global .toolbar .input usa flex-basis horizontal; dentro de
+   .field (columna) eso estiraba el input en vertical. Se anula aquí. */
+.companies-toolbar .input {
+  flex: none;
+  height: 44px;
+}
+
+.companies-result-count {
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted, #68798e);
+}
+
+.companies-table-wrap {
+  overflow-x: auto;
+}
+
+.companies-table {
+  min-width: 54rem;
+}
+
+.companies-table tbody tr {
+  cursor: pointer;
+}
+
+.companies-row--selected {
+  background: var(--accent-soft, #def0ec);
+}
+
+.companies-company-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 11rem;
+}
+
+.companies-company-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.companies-company-name {
+  font-weight: 600;
+  color: var(--ink, #14233a);
+  overflow-wrap: anywhere;
+}
+
+.companies-company-hint {
+  font-size: 0.78rem;
+  color: var(--muted, #68798e);
+}
+
+.companies-avatar {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--navy, #0f2a44);
+  color: #ffffff;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.companies-avatar--lg {
+  width: 3rem;
+  height: 3rem;
+  font-size: 1rem;
+}
+
+.companies-avatar--sm {
+  width: 2rem;
+  height: 2rem;
+  font-size: 0.6875rem;
+}
+
+.companies-value {
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--ink, #14233a);
+}
+
+.companies-nowrap {
+  white-space: nowrap;
+}
+
+.companies-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.companies-tags--in-item {
+  margin-top: 0.5rem;
+}
+
+.companies-tag {
+  white-space: nowrap;
+}
+
+.companies-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.companies-empty p {
+  max-width: 52ch;
+}
+
+/* ---------- Detalle ---------- */
+
+.companies-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  min-width: 0;
+}
+
+.companies-detail-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+}
+
+.companies-detail-heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.companies-detail-title {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.25;
+  color: var(--ink, #14233a);
+  overflow-wrap: anywhere;
+}
+
+.companies-detail-subtitle-text {
+  margin: 0.25rem 0 0;
+  color: var(--muted, #68798e);
+  overflow-wrap: anywhere;
+}
+
+.companies-close {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0.25rem 0.5rem;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.companies-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+  margin: 0;
+}
+
+.companies-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--border, #d9e1eb);
+  border-radius: var(--radius-sm, 9px);
+  background: var(--surface-2, #edf1f6);
+  min-width: 0;
+}
+
+.companies-stat--full {
+  grid-column: 1 / -1;
+}
+
+.companies-stat-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted, #68798e);
+}
+
+.companies-stat-value {
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink, #14233a);
+  overflow-wrap: anywhere;
+}
+
+.companies-stat-value--date {
+  font-size: 0.92rem;
+}
+
+.companies-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.companies-section-title {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+  color: var(--ink, #14233a);
+}
+
+.companies-section-head .companies-section-title {
+  margin-bottom: 0;
+}
+
+.companies-muted {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted, #68798e);
+}
+
+.companies-related-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.companies-related-item {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border, #d9e1eb);
+}
+
+.companies-related-item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.companies-related-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  color: var(--ink, #14233a);
+}
+
+.companies-contact-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.companies-contact-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.companies-contact-text strong {
+  overflow-wrap: anywhere;
+}
+
+.companies-contact-text a {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.companies-opportunity-name {
+  overflow-wrap: anywhere;
+}
+
+.companies-related-meta {
+  margin: 0.35rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--muted, #68798e);
+  overflow-wrap: anywhere;
+}
+
+.companies-related-message {
+  display: -webkit-box;
+  margin: 0.35rem 0 0;
+  overflow: hidden;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--ink-2, #364a63);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.companies-related-value {
+  display: block;
+  margin-top: 0.35rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink, #14233a);
+}
+
+.companies-item-action {
+  margin-top: 0.6rem;
+}
+
+@media (max-width: 640px) {
+  .companies-panel,
+  .companies-detail {
+    padding: 1rem;
+  }
+
+  .companies-search {
+    max-width: none;
+  }
+
+  .companies-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+}

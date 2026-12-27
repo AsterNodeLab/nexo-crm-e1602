@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CHANNELS, CONVERSATION_STATUSES, PRIORITIES } from '../../types';
 import type { Channel, Conversation, ConversationStatus, Priority } from '../../types';
 import { useCrm } from '../../context/CrmContext';
+import { useCrmRealtime } from '../../hooks/useCrmRealtime';
 import './Conversations.css';
 
 type StatusFilter = 'Todos' | ConversationStatus;
@@ -94,7 +95,19 @@ export default function Conversations() {
     updateConversationStatus,
     updateConversationPriority,
     showToast,
+    reload,
   } = useCrm();
+
+  // Tiempo real: el hook avisa (ya agrupado) cuando Supabase reporta cambios
+  // en las tablas del usuario. Aquí releemos la nube con `reload()` del
+  // contexto (resyncFromCloud): así un mensaje que llegue por webhook o
+  // desde otro dispositivo aparece sin recargar la página.
+  const handleRemoteChange = useCallback(() => {
+    void reload().catch((error) => {
+      console.error('No se pudo resincronizar tras un cambio en tiempo real', error);
+    });
+  }, [reload]);
+  const { connected: realtimeConnected } = useCrmRealtime(handleRemoteChange);
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('Todos');
@@ -252,6 +265,9 @@ export default function Conversations() {
               <h2 className="inbox-panel-title">Conversaciones</h2>
               <p className="inbox-muted inbox-count">
                 {filteredConversations.length} de {conversations.length}
+              </p>
+              <p className="inbox-muted inbox-count" role="status">
+                Tiempo real: {realtimeConnected ? 'conectado' : 'sin conexión'}
               </p>
             </div>
             <button type="button" className="btn btn-primary btn-sm" onClick={openNewConversation}>
