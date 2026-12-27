@@ -1,0 +1,300 @@
+/* Nexo CRM — acceso, estados de carga/configuración, sesión y bienvenida.
+   Reutiliza los tokens de global.css (colores, radios y sombras). */
+
+/* ---------- Pantalla de acceso (login / registro) ---------- */
+.auth-screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 56px 18px 40px;
+  background: linear-gradient(180deg, var(--navy) 0, var(--navy) 280px, var(--bg) 280px);
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.auth-brand__name {
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  font-weight: 600;
+  color: #fff;
+  letter-spacing: -0.01em;
+}
+
+.auth-tagline {
+  margin: 12px 0 28px;
+  max-width: 44ch;
+  text-align: center;
+  color: #b9cadd;
+  font-size: 0.95rem;
+}
+
+.auth-card {
+  width: min(440px, 100%);
+  padding: 28px;
+}
+
+.auth-switcher {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 22px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+}
+.auth-switcher button {
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  padding: 8px 10px;
+  font-size: 0.9rem;
+  font-weight: 650;
+  transition: background 160ms ease, color 160ms ease;
+}
+.auth-switcher button:hover { color: var(--ink); }
+.auth-switcher button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgb(15 42 68 / 0.12);
+}
+
+.auth-card__title { font-size: 1.35rem; letter-spacing: -0.01em; }
+.auth-card__lead { margin-top: 6px; color: var(--muted); font-size: 0.92rem; }
+
+.auth-message {
+  margin-top: 16px;
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.auth-message--error {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+}
+.auth-message--success {
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.auth-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.auth-check input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+.auth-submit { width: 100%; }
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.auth-switch {
+  margin-top: 18px;
+  text-align: center;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.auth-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent-dark);
+  font-weight: 700;
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-foot {
+  margin-top: 18px;
+  max-width: 46ch;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+/* ---------- Pantallas de estado (carga, error, configuración) ---------- */
+.status-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px 18px;
+  background: var(--bg);
+}
+
+.status-card {
+  width: min(600px, 100%);
+  padding: 28px;
+}
+.status-card--error { border-top: 4px solid var(--danger); }
+.status-card--loading { border-top: 4px solid var(--accent); }
+
+.status-card__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.status-card__brand .brand__mark { width: 36px; height: 36px; border-radius: 10px; }
+.status-card__brand-name {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.status-card__heading { display: flex; align-items: center; gap: 12px; }
+.status-card__title { font-size: 1.25rem; letter-spacing: -0.01em; }
+.status-card--error .status-card__title { color: var(--danger); }
+
+.status-card__body { margin-top: 10px; color: var(--ink-2); font-size: 0.93rem; }
+.status-card__body p + p { margin-top: 8px; }
+.status-card__subtitle { font-size: 0.98rem; margin: 20px 0 6px; }
+.status-card__list { margin: 10px 0 0; padding-left: 20px; }
+.status-card__list li + li { margin-top: 4px; }
+
+.status-card code,
+.status-card pre {
+  font-family: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.84rem;
+  background: var(--surface-2);
+  border-radius: 6px;
+}
+.status-card code { padding: 1px 6px; }
+.status-card pre {
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+}
+
+.status-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.nexo-spinner {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  border: 3px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  animation: nexo-spin 800ms linear infinite;
+}
+@keyframes nexo-spin { to { transform: rotate(360deg); } }
+
+/* ---------- Sesión en la barra superior ---------- */
+.session {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+.session__avatar {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--navy);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.session__email {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.session__error {
+  flex-basis: 100%;
+  text-align: right;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--danger);
+}
+.status-card__actions .session__error { flex-basis: auto; text-align: left; }
+
+/* ---------- Aviso de guardado en la nube ---------- */
+.storage-alert--cloud {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.storage-alert--cloud .btn { color: var(--danger); flex: none; }
+/* Dentro del contenedor .page (que ya tiene padding) solo se separa hacia abajo. */
+.page > .storage-alert { margin: 0 0 18px; }
+
+/* ---------- Bienvenida para cuentas vacías ---------- */
+.onboarding {
+  margin: 0 0 22px;
+  padding: 22px 24px;
+  border-left: 4px solid var(--accent);
+}
+.onboarding__title { font-size: 1.15rem; letter-spacing: -0.01em; }
+.onboarding p:not(.page-header__eyebrow) {
+  margin-top: 6px;
+  max-width: 72ch;
+  color: var(--ink-2);
+}
+.onboarding__error {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--danger) !important;
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+.onboarding__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+@media (max-width: 900px) {
+  .session__email { max-width: 38vw; }
+  .onboarding { margin-bottom: 18px; padding: 18px; }
+}
+
+@media (max-width: 520px) {
+  .topbar { flex-wrap: wrap; }
+  .session { width: 100%; justify-content: space-between; }
+  .session__email { flex: 1; max-width: none; }
+  .auth-screen { padding-top: 36px; }
+  .auth-card { padding: 22px 18px; }
+}

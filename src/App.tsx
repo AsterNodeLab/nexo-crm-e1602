@@ -1,18 +1,23 @@
 import { useState } from 'react';
 import { CrmProvider, useCrm } from './context/CrmContext';
 import Shell, { type View } from './components/Shell';
+import EmptyAccountPanel from './components/EmptyAccountPanel';
 import Dashboard from './modules/dashboard/Dashboard';
 import Contacts from './modules/contacts/Contacts';
 import Conversations from './modules/conversations/Conversations';
 import Pipeline from './modules/opportunities/Pipeline';
+import Integrations from './modules/integrations/Integrations';
+import Agents from './modules/agents/Agents';
+import Chatbot from './modules/chatbot/Chatbot';
 
 /**
- * Raíz de la aplicación. El estado (vista actual) vive aquí; los datos
- * viven en CrmProvider para que cualquier módulo los lea sin prop drilling.
+ * Raíz del CRM (se monta solo con sesión iniciada; ver AppRoot.tsx). El estado
+ * (vista actual) vive aquí; los datos viven en CrmProvider, sincronizados con
+ * Supabase, para que cualquier módulo los lea sin prop drilling.
  */
 function CrmApp() {
   const [view, setView] = useState<View>('dashboard');
-  const { toast, storageError } = useCrm();
+  const { toast, toastTone, storageError, dismissStorageError } = useCrm();
 
   const navigate = (next: View) => {
     setView(next);
@@ -22,20 +27,33 @@ function CrmApp() {
   return (
     <Shell view={view} onNavigate={navigate}>
       {storageError && (
-        <p className="storage-alert" role="alert">
-          No se pudo guardar en el almacenamiento local del navegador. Tus cambios
-          seguirán visibles en esta pestaña, pero podrían perderse al cerrar. Revisa el
-          espacio disponible o los permisos del navegador.
-        </p>
+        <div className="storage-alert storage-alert--cloud" role="alert">
+          <p>
+            No se pudo guardar en la nube tu último cambio. Recargamos tus datos guardados
+            para que veas la información real; revisa tu conexión e inténtalo de nuevo.
+          </p>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={dismissStorageError}>
+            Cerrar aviso
+          </button>
+        </div>
       )}
+
+      <EmptyAccountPanel />
 
       {view === 'dashboard' && <Dashboard onNavigate={navigate} />}
       {view === 'contactos' && <Contacts onNavigate={navigate} />}
       {view === 'conversaciones' && <Conversations />}
       {view === 'pipeline' && <Pipeline />}
+      {view === 'integraciones' && <Integrations onNavigate={navigate} />}
+      {view === 'agentes' && <Agents />}
+      {view === 'chatbot' && <Chatbot />}
 
       {toast && (
-        <div className="toast" role="status" aria-live="polite">
+        <div
+          className={toastTone === 'error' ? 'toast toast--error' : 'toast'}
+          role={toastTone === 'error' ? 'alert' : 'status'}
+          aria-live={toastTone === 'error' ? 'assertive' : 'polite'}
+        >
           {toast}
         </div>
       )}

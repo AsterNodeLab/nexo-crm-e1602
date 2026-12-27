@@ -12,6 +12,17 @@ dist
 dist-ssr
 *.local
 
+# Artefactos de herramientas y estado temporal del CLI de Supabase
+# (.temp puede contener la cadena de conexión del pooler: nunca commitear)
+supabase/.temp/
+.playwright-mcp/
+vercel-github-confirm-access.png
+
+# Secretos (Fase 02): jamás commitear llaves reales
+.env
+.env.*
+!.env.example
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

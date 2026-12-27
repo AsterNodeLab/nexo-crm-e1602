@@ -1,12 +1,23 @@
 import type { ReactNode } from 'react';
+import SessionControls from './SessionControls';
 
-export type View = 'dashboard' | 'contactos' | 'conversaciones' | 'pipeline';
+export type View =
+  | 'dashboard'
+  | 'contactos'
+  | 'conversaciones'
+  | 'pipeline'
+  | 'integraciones'
+  | 'agentes'
+  | 'chatbot';
 
 const TITLES: Record<View, { title: string; subtitle: string }> = {
   dashboard: { title: 'Panel general', subtitle: 'Resumen de la operación en tiempo real' },
   contactos: { title: 'Contactos', subtitle: 'Clientes y prospectos registrados' },
   conversaciones: { title: 'Conversaciones', subtitle: 'Bandeja de mensajes simulada por canal' },
   pipeline: { title: 'Pipeline comercial', subtitle: 'Oportunidades por etapa de venta' },
+  integraciones: { title: 'Integraciones', subtitle: 'Canales de comunicación y webhook con n8n' },
+  agentes: { title: 'Agentes IA', subtitle: 'Muse (Meta), Claude y ChatGPT conectados a tu CRM' },
+  chatbot: { title: 'Chatbot IA', subtitle: 'Responde solo con los datos de tu CRM' },
 };
 
 function Icon({ d }: { d: string }) {
@@ -22,6 +33,9 @@ const NAV: { view: View; label: string; icon: string }[] = [
   { view: 'contactos', label: 'Contactos', icon: 'M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75' },
   { view: 'conversaciones', label: 'Conversaciones', icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z' },
   { view: 'pipeline', label: 'Pipeline', icon: 'M4 4h16l-6 8v6l-4 2v-8L4 4z' },
+  { view: 'integraciones', label: 'Integraciones', icon: 'M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 1 1 0 10h-2M8 12h8' },
+  { view: 'agentes', label: 'Agentes IA', icon: 'M12 2a4 4 0 0 1 4 4c2.5.5 4 2.5 4 5a5 5 0 0 1-2 4v3H6v-3a5 5 0 0 1-2-4c0-2.5 1.5-4.5 4-5a4 4 0 0 1 4-4zM9 22v-4M15 22v-4' },
+  { view: 'chatbot', label: 'Chatbot IA', icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z' },
 ];
 
 interface ShellProps {
@@ -44,7 +58,7 @@ export default function Shell({ view, onNavigate, children }: ShellProps) {
           </span>
           <span>
             <span className="brand__name">Nexo CRM</span>
-            <span className="brand__sub" style={{ display: 'block' }}>Fase 01 · Local</span>
+            <span className="brand__sub" style={{ display: 'block' }}>Datos en la nube</span>
           </span>
         </div>
 
@@ -64,21 +78,20 @@ export default function Shell({ view, onNavigate, children }: ShellProps) {
         </nav>
 
         <div className="sidebar__foot">
-          <strong>Modo demostración local</strong>
-          Los datos viven solo en este navegador. No se conectan servicios externos.
+          <strong>Guardado en la nube</strong>
+          Tus datos se guardan en tu cuenta y solo tú puedes verlos con tu sesión iniciada.
         </div>
       </aside>
 
       <div className="main-area">
-        <span className="demo-banner-mobile">Modo demostración local — sin conexión a servicios externos</span>
         <header className="topbar">
           <div>
             <div className="topbar__title">{title}</div>
             <div className="topbar__subtitle">{subtitle}</div>
           </div>
-          <span className="demo-badge">Demo local</span>
+          <SessionControls />
         </header>
-        <main>{children}</main>
+        <main className="page">{children}</main>
       </div>
     </div>
   );

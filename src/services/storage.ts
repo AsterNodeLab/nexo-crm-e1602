@@ -18,6 +18,13 @@ import type {
   Priority,
 } from '../types';
 
+/**
+ * Datos de la versión local (Fase 01) de Nexo CRM.
+ *
+ * Desde que el CRM se guarda en Supabase, este módulo SOLO lee lo que haya
+ * quedado en el localStorage de este navegador para ofrecer importarlo a la
+ * cuenta del usuario. Nunca escribe ni borra esa copia local.
+ */
 export const STORAGE_KEY = 'nexo-crm-data-v1';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -114,16 +121,6 @@ export function loadData(): CrmData | null {
   } catch (error) {
     console.error('No se pudieron cargar los datos guardados del CRM:', error);
     return null;
-  }
-}
-
-export function saveData(data: CrmData): boolean {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    return true;
-  } catch (error) {
-    console.error('No se pudieron guardar los datos del CRM:', error);
-    return false;
   }
 }
 

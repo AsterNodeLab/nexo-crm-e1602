@@ -1,0 +1,218 @@
+/* Nexo CRM — módulo de agentes de IA. Prefijo .agents- */
+.agents-root {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  color: var(--ink, #14233a);
+}
+
+.agents-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.agents-eyebrow {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-dark, var(--accent, #0e7a6d));
+}
+
+.agents-title {
+  margin: 0;
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  line-height: 1.15;
+}
+
+.agents-subtitle {
+  margin: 0;
+  max-width: 65ch;
+  color: var(--muted, #68798e);
+}
+
+.agents-alert {
+  padding: 0.875rem 1.125rem;
+  border: 1px solid color-mix(in srgb, var(--warning, #9a5b00) 35%, transparent);
+  border-radius: var(--radius, 14px);
+  background: var(--warning-soft, #fbeecd);
+  color: var(--ink-2, #364a63);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.agents-alert strong {
+  color: var(--warning, #9a5b00);
+}
+
+.agents-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (min-width: 1100px) {
+  .agents-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .agents-card:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.agents-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.5rem;
+}
+
+.agents-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.agents-card-title {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.25;
+}
+
+.agents-vendor {
+  margin: 0.2rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted, #68798e);
+}
+
+.agents-badge--demo {
+  background: var(--warning-soft, #fbeecd);
+  color: var(--warning, #9a5b00);
+  border-color: transparent;
+  white-space: normal;
+  text-align: center;
+}
+
+.agents-badge--ready {
+  background: var(--success-soft, #dcf2e3);
+  color: var(--success, #157347);
+  border-color: transparent;
+}
+
+.agents-badge--off {
+  background: var(--surface-2, #edf1f6);
+  color: var(--muted, #68798e);
+}
+
+.agents-desc {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--ink-2, #364a63);
+}
+
+.agents-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: fit-content;
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: var(--ink-2, #364a63);
+  cursor: pointer;
+}
+
+.agents-switch input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--accent, #0e7a6d);
+  cursor: pointer;
+}
+
+.agents-fields {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+@media (min-width: 640px) {
+  .agents-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .agents-field--full {
+    grid-column: 1 / -1;
+  }
+}
+
+.agents-range-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.agents-range-row input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent, #0e7a6d);
+}
+
+.agents-temp-number {
+  flex: 0 0 5.5rem;
+}
+
+.agents-textarea {
+  line-height: 1.5;
+}
+
+.agents-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  margin-top: auto;
+  padding-top: 0.25rem;
+}
+
+.agents-docs-link {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--accent-dark, var(--accent, #0e7a6d));
+}
+
+.agents-test-result {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm, 9px);
+  border: 1px solid var(--border, #d9e1eb);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.agents-test-result--demo {
+  background: var(--surface-2, #edf1f6);
+  color: var(--ink-2, #364a63);
+}
+
+.agents-test-result--ok {
+  background: var(--success-soft, #dcf2e3);
+  border-color: transparent;
+  color: var(--success, #157347);
+}
+
+.agents-test-result--error {
+  background: var(--danger-soft, #fbe4e1);
+  border-color: transparent;
+  color: var(--danger, #b42318);
+}

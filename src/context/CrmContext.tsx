@@ -1,7 +1,11 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import SignOutButton from '../components/SignOutButton';
+import StatusScreen from '../components/StatusScreen';
 import { seedData } from '../data/seed';
-import { loadData, saveData } from '../services/storage';
+import * as repo from '../services/crmRepository';
+import type { ImportSummary } from '../services/crmRepository';
+import { loadData as loadBrowserData } from '../services/storage';
 import { uid } from '../types';
 import type {
   Channel,
@@ -9,6 +13,7 @@ import type {
   Conversation,
   ConversationStatus,
   CrmData,
+  Message,
   Opportunity,
   OpportunityStage,
   Priority,
@@ -16,15 +21,35 @@ import type {
 
 export type AddContactResult = { ok: true; contact: Contact } | { ok: false; error: string };
 export type UpdateContactResult = AddContactResult;
+export type CrmLoadStatus = 'loading' | 'ready' | 'error';
+export type ToastTone = 'info' | 'error';
+export type ImportSource = 'sample' | 'browser';
+export type ImportResult = { ok: true; summary: ImportSummary } | { ok: false; error: string };
 
 export interface CrmContextValue {
   data: CrmData;
   contacts: Contact[];
   conversations: Conversation[];
   opportunities: Opportunity[];
+  /** Estado de la carga inicial desde Supabase. */
+  loadStatus: CrmLoadStatus;
+  /** true cuando la cuenta no tiene contactos, conversaciones ni oportunidades. */
+  isEmpty: boolean;
+  /** true si este navegador conserva datos válidos de la versión local (Fase 01). */
+  hasBrowserData: boolean;
+  /** Copia a la nube los datos de ejemplo o los del navegador (ids nuevos). */
+  importData: (source: ImportSource) => Promise<ImportResult>;
+  /**
+   * true cuando NO se pudo guardar el último cambio en la nube (Supabase).
+   * Se apaga al guardar con éxito el siguiente cambio o con dismissStorageError.
+   */
   storageError: boolean;
+  dismissStorageError: () => void;
+  /** Resuelve cuando terminan de guardarse los cambios pendientes. */
+  waitForPendingWrites: () => Promise<void>;
   toast: string | null;
-  showToast: (msg: string) => void;
+  toastTone: ToastTone;
+  showToast: (msg: string, tone?: ToastTone) => void;
   getContactById: (id: string) => Contact | undefined;
   addContact: (input: Omit<Contact, 'id' | 'createdAt'>) => AddContactResult;
   updateContact: (id: string, input: Omit<Contact, 'id' | 'createdAt'>) => UpdateContactResult;
@@ -48,6 +73,8 @@ export interface CrmContextValue {
 
 const CrmContext = createContext<CrmContextValue | null>(null);
 
+const EMPTY_DATA: CrmData = { contacts: [], conversations: [], opportunities: [] };
+
 function validateContactInput(
   input: Omit<Contact, 'id' | 'createdAt'>,
   contacts: Contact[],
@@ -68,27 +95,53 @@ function validateContactInput(
       contact.email.trim().toLowerCase() === normalizedEmail,
   );
   if (duplicated) {
-    return { ok: false, error: 'Ya existe un contacto con este correo electrónico.' };
+    return { ok: false, error: repo.DUPLICATE_EMAIL_MESSAGE };
   }
   return { ok: true };
 }
 
+function hasImportableBrowserData(): boolean {
+  const stored = loadBrowserData();
+  return stored !== null && stored.contacts.length > 0;
+}
+
+/**
+ * Estado global del CRM, sincronizado con Supabase.
+ *
+ * - Al montar, trae los datos del usuario con sesión iniciada.
+ * - Los cambios son optimistas: se reflejan al instante en pantalla y se
+ *   guardan en la nube en una cola (en orden, para respetar dependencias como
+ *   "crear contacto → crear su conversación").
+ * - Si un guardado falla, se muestra un aviso y, cuando la cola termina, se
+ *   recargan los datos desde la nube para mostrar la información real.
+ */
 export function CrmProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<CrmData>(() => loadData() ?? seedData);
+  const [data, setData] = useState<CrmData>(EMPTY_DATA);
+  const [loadStatus, setLoadStatus] = useState<CrmLoadStatus>('loading');
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState(false);
+  const [hasBrowserData] = useState(hasImportableBrowserData);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastTone, setToastTone] = useState<ToastTone>('info');
   const dataRef = useRef(data);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(false);
+  /** Cada carga recibe un número; solo se aplica la respuesta más reciente. */
+  const loadRequestRef = useRef(0);
+  const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingWritesRef = useRef(0);
+  const writeFailedRef = useRef(false);
 
   useEffect(() => {
-    const ok = saveData(data);
-    setStorageError(!ok);
-  }, [data]);
-
-  useEffect(() => {
+    mountedRef.current = true;
+    const requestId = ++loadRequestRef.current;
+    void loadFromCloud(requestId, 'initial');
     return () => {
+      mountedRef.current = false;
+      loadRequestRef.current += 1;
       if (toastTimerRef.current) {
         clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
       }
     };
   }, []);
@@ -98,15 +151,113 @@ export function CrmProvider({ children }: { children: ReactNode }) {
     setData(nextData);
   }
 
-  function showToast(msg: string) {
+  function showToast(msg: string, tone: ToastTone = 'info') {
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
     }
     setToast(msg);
-    toastTimerRef.current = setTimeout(() => {
-      setToast(null);
-      toastTimerRef.current = null;
-    }, 3500);
+    setToastTone(tone);
+    toastTimerRef.current = setTimeout(
+      () => {
+        setToast(null);
+        toastTimerRef.current = null;
+      },
+      tone === 'error' ? 6500 : 3500,
+    );
+  }
+
+  /**
+   * Trae los datos de Supabase. 'initial' muestra la pantalla de error si
+   * falla; 'resync' (tras un guardado fallido) solo avisa con un toast.
+   */
+  async function loadFromCloud(requestId: number, mode: 'initial' | 'resync'): Promise<boolean> {
+    try {
+      const next = await repo.fetchCrmData();
+      if (requestId !== loadRequestRef.current || !mountedRef.current) return false;
+      if (mode === 'resync' && pendingWritesRef.current > 0) {
+        // Llegaron cambios nuevos mientras se recargaba: se recarga otra vez
+        // cuando terminen de guardarse para no ocultarlos de la pantalla.
+        writeFailedRef.current = true;
+        return false;
+      }
+      commitData(next);
+      setLoadError(null);
+      setLoadStatus('ready');
+      return true;
+    } catch (error) {
+      if (requestId !== loadRequestRef.current || !mountedRef.current) return false;
+      console.error('No se pudieron cargar los datos del CRM desde Supabase:', error);
+      const message = repo.describeCloudError(error, 'No se pudieron cargar tus datos desde la nube.');
+      if (mode === 'initial') {
+        setLoadError(message);
+        setLoadStatus('error');
+      } else {
+        showToast(`${message} Recarga la página para ver tus datos actualizados.`, 'error');
+      }
+      return false;
+    }
+  }
+
+  async function retryInitialLoad(): Promise<void> {
+    const requestId = ++loadRequestRef.current;
+    setLoadStatus('loading');
+    setLoadError(null);
+    await loadFromCloud(requestId, 'initial');
+  }
+
+  async function resyncFromCloud(): Promise<void> {
+    if (!mountedRef.current) return;
+    const requestId = ++loadRequestRef.current;
+    await loadFromCloud(requestId, 'resync');
+  }
+
+  /** Ejecuta tareas contra la nube una detrás de otra. */
+  function runInQueue<T>(task: () => Promise<T>): Promise<T> {
+    const result = writeQueueRef.current.then(task);
+    writeQueueRef.current = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
+  /** Guarda en la nube un cambio que ya se aplicó en pantalla. */
+  function enqueueWrite(task: () => Promise<void>, failureMessage: string): void {
+    pendingWritesRef.current += 1;
+    void runInQueue(async () => {
+      try {
+        await task();
+      } catch (error) {
+        console.error('No se pudo guardar el cambio en Supabase:', error);
+        writeFailedRef.current = true;
+        if (mountedRef.current) {
+          setStorageError(true);
+          showToast(
+            `${repo.describeCloudError(error, failureMessage)} Se recargarán tus datos desde la nube.`,
+            'error',
+          );
+        }
+      } finally {
+        pendingWritesRef.current -= 1;
+      }
+
+      if (pendingWritesRef.current === 0) {
+        if (writeFailedRef.current) {
+          writeFailedRef.current = false;
+          await resyncFromCloud();
+        } else if (mountedRef.current) {
+          setStorageError(false);
+        }
+      }
+    });
+  }
+
+  function waitForPendingWrites(): Promise<void> {
+    return writeQueueRef.current;
+  }
+
+  function dismissStorageError() {
+    setStorageError(false);
   }
 
   function getContactById(id: string): Contact | undefined {
@@ -130,6 +281,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       ...dataRef.current,
       contacts: [...dataRef.current.contacts, contact],
     });
+    enqueueWrite(() => repo.insertContact(contact), 'No se pudo guardar el contacto en la nube.');
     return { ok: true, contact };
   }
 
@@ -160,6 +312,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
         current.id === id ? contact : current,
       ),
     });
+    enqueueWrite(() => repo.updateContact(contact), 'No se pudo actualizar el contacto en la nube.');
     return { ok: true, contact };
   }
 
@@ -190,6 +343,10 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       ...dataRef.current,
       conversations: [...dataRef.current.conversations, conversation],
     });
+    enqueueWrite(
+      () => repo.insertConversation(conversation),
+      'No se pudo guardar la conversación en la nube.',
+    );
     return conversation;
   }
 
@@ -198,7 +355,18 @@ export function CrmProvider({ children }: { children: ReactNode }) {
     if (trimmedText === '') {
       return;
     }
-    const now = new Date().toISOString();
+    const exists = dataRef.current.conversations.some(
+      (conversation) => conversation.id === conversationId,
+    );
+    if (!exists) {
+      return;
+    }
+    const message: Message = {
+      id: uid(),
+      sender: 'agent',
+      text: trimmedText,
+      sentAt: new Date().toISOString(),
+    };
     commitData({
       ...dataRef.current,
       conversations: dataRef.current.conversations.map((conversation) => {
@@ -207,32 +375,37 @@ export function CrmProvider({ children }: { children: ReactNode }) {
         }
         return {
           ...conversation,
-          messages: [
-            ...conversation.messages,
-            { id: uid(), sender: 'agent' as const, text: trimmedText, sentAt: now },
-          ],
-          lastMessageAt: now,
+          messages: [...conversation.messages, message],
+          lastMessageAt: message.sentAt,
         };
       }),
     });
+    enqueueWrite(
+      () => repo.insertMessage(conversationId, message),
+      'No se pudo guardar el mensaje en la nube.',
+    );
+  }
+
+  function patchConversation(id: string, patch: repo.ConversationPatch, failureMessage: string) {
+    const exists = dataRef.current.conversations.some((conversation) => conversation.id === id);
+    if (!exists) {
+      return;
+    }
+    commitData({
+      ...dataRef.current,
+      conversations: dataRef.current.conversations.map((conversation) =>
+        conversation.id === id ? { ...conversation, ...patch } : conversation,
+      ),
+    });
+    enqueueWrite(() => repo.updateConversation(id, patch), failureMessage);
   }
 
   function updateConversationStatus(id: string, status: ConversationStatus): void {
-    commitData({
-      ...dataRef.current,
-      conversations: dataRef.current.conversations.map((conversation) =>
-        conversation.id === id ? { ...conversation, status } : conversation,
-      ),
-    });
+    patchConversation(id, { status }, 'No se pudo actualizar el estado en la nube.');
   }
 
   function updateConversationPriority(id: string, priority: Priority): void {
-    commitData({
-      ...dataRef.current,
-      conversations: dataRef.current.conversations.map((conversation) =>
-        conversation.id === id ? { ...conversation, priority } : conversation,
-      ),
-    });
+    patchConversation(id, { priority }, 'No se pudo actualizar la prioridad en la nube.');
   }
 
   function addOpportunity(input: Omit<Opportunity, 'id' | 'createdAt'>): Opportunity {
@@ -245,6 +418,10 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       ...dataRef.current,
       opportunities: [...dataRef.current.opportunities, opportunity],
     });
+    enqueueWrite(
+      () => repo.insertOpportunity(opportunity),
+      'No se pudo guardar la oportunidad en la nube.',
+    );
     return opportunity;
   }
 
@@ -270,6 +447,17 @@ export function CrmProvider({ children }: { children: ReactNode }) {
         current.id === id ? opportunity : current,
       ),
     });
+    enqueueWrite(
+      () =>
+        repo.updateOpportunity(id, {
+          name: opportunity.name,
+          contactId: opportunity.contactId,
+          estimatedValue: opportunity.estimatedValue,
+          stage: opportunity.stage,
+          notes: opportunity.notes,
+        }),
+      'No se pudo actualizar la oportunidad en la nube.',
+    );
     return opportunity;
   }
 
@@ -287,16 +475,63 @@ export function CrmProvider({ children }: { children: ReactNode }) {
         current.id === id ? opportunity : current,
       ),
     });
+    enqueueWrite(
+      () => repo.updateOpportunity(id, { stage }),
+      'No se pudo mover la oportunidad en la nube.',
+    );
     return opportunity;
   }
+
+  function importData(source: ImportSource): Promise<ImportResult> {
+    return runInQueue(async (): Promise<ImportResult> => {
+      const raw = source === 'sample' ? seedData : loadBrowserData();
+      if (!raw) {
+        return {
+          ok: false,
+          error: 'No se encontraron datos válidos de Nexo CRM guardados en este navegador.',
+        };
+      }
+      const { data: prepared, summary } = repo.withFreshIds(raw);
+      if (summary.contacts === 0) {
+        return { ok: false, error: 'No hay contactos para importar.' };
+      }
+      try {
+        await repo.importCrmData(prepared);
+      } catch (error) {
+        console.error('No se pudieron importar los datos a Supabase:', error);
+        await resyncFromCloud();
+        return { ok: false, error: repo.describeImportError(error) };
+      }
+      const current = dataRef.current;
+      commitData({
+        contacts: [...current.contacts, ...prepared.contacts],
+        conversations: [...current.conversations, ...prepared.conversations],
+        opportunities: [...current.opportunities, ...prepared.opportunities],
+      });
+      return { ok: true, summary };
+    });
+  }
+
+  const isEmpty =
+    loadStatus === 'ready' &&
+    data.contacts.length === 0 &&
+    data.conversations.length === 0 &&
+    data.opportunities.length === 0;
 
   const value: CrmContextValue = {
     data,
     contacts: data.contacts,
     conversations: data.conversations,
     opportunities: data.opportunities,
+    loadStatus,
+    isEmpty,
+    hasBrowserData,
+    importData,
     storageError,
+    dismissStorageError,
+    waitForPendingWrites,
     toast,
+    toastTone,
     showToast,
     getContactById,
     addContact,
@@ -310,7 +545,34 @@ export function CrmProvider({ children }: { children: ReactNode }) {
     moveOpportunity,
   };
 
-  return <CrmContext.Provider value={value}>{children}</CrmContext.Provider>;
+  let content: ReactNode = children;
+  if (loadStatus === 'loading') {
+    content = (
+      <StatusScreen tone="loading" title="Cargando tus datos…">
+        <p>Estamos trayendo tus contactos, conversaciones y oportunidades desde la nube.</p>
+      </StatusScreen>
+    );
+  } else if (loadStatus === 'error') {
+    content = (
+      <StatusScreen
+        tone="error"
+        title="No se pudieron cargar tus datos"
+        actions={
+          <>
+            <button type="button" className="btn btn-primary" onClick={() => void retryInitialLoad()}>
+              Reintentar
+            </button>
+            <SignOutButton />
+          </>
+        }
+      >
+        <p>{loadError ?? 'Ocurrió un error al conectar con la nube.'}</p>
+        <p>Tus datos no se han perdido: están guardados en tu cuenta. Revisa tu conexión e inténtalo de nuevo.</p>
+      </StatusScreen>
+    );
+  }
+
+  return <CrmContext.Provider value={value}>{content}</CrmContext.Provider>;
 }
 
 export function useCrm(): CrmContextValue {
