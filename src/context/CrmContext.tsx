@@ -5,6 +5,7 @@ import StatusScreen from '../components/StatusScreen';
 import { seedData } from '../data/seed';
 import * as repo from '../services/crmRepository';
 import type { ImportSummary } from '../services/crmRepository';
+import { getSupabase, supabaseConfig } from '../lib/supabase';
 import { loadData as loadBrowserData } from '../services/storage';
 import { uid } from '../types';
 import type {
@@ -390,6 +391,39 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       () => repo.insertMessage(conversationId, message),
       'No se pudo guardar el mensaje en la nube.',
     );
+
+    // Salida real a Telegram: si la conversación es de ese canal y el
+    // contacto guarda el chat id en sus notas (formato «chat:<id>»), se
+    // entrega el mensaje al chat vía la Edge Function channels-webhook.
+    // Si falla, el mensaje queda guardado en el CRM y se avisa con toast.
+    const conversacion = dataRef.current.conversations.find((c) => c.id === conversationId);
+    if (conversacion?.channel === 'Telegram') {
+      const contacto = dataRef.current.contacts.find((c) => c.id === conversacion.contactId);
+      const chatId = /chat:(-?\d+)/.exec(contacto?.notes ?? '')?.[1];
+      if (chatId && supabaseConfig.ok) {
+        void (async () => {
+          try {
+            const { data: sesionData } = await getSupabase().auth.getSession();
+            const jwt = sesionData.session?.access_token;
+            if (!jwt) throw new Error('Sin sesión activa');
+            const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/channels-webhook?channel=telegram&action=send`;
+            const respuesta = await fetch(url, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${jwt}`,
+              },
+              body: JSON.stringify({ chatId, text: trimmedText }),
+            });
+            if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
+            showToast('Mensaje enviado a Telegram.');
+          } catch (error) {
+            console.error('No se pudo entregar el mensaje a Telegram', error);
+            showToast('Guardado en el CRM, pero no se pudo entregar a Telegram.', 'error');
+          }
+        })();
+      }
+    }
   }
 
   function patchConversation(id: string, patch: repo.ConversationPatch, failureMessage: string) {

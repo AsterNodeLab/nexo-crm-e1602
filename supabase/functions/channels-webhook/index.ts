@@ -210,6 +210,23 @@ function normalizar(
 
 type ClienteSupabase = ReturnType<typeof createClient>;
 
+/**
+ * Dueño del workspace donde se guardan los mensajes entrantes.
+ * Con RLS por dueño, los inserts con service_role SIN sesión necesitan
+ * owner_id explícito: viene del secreto CRM_OWNER_ID (uuid del usuario
+ * dueño del CRM). Si no está configurado, la función falla claro en vez
+ * de guardar filas huérfanas.
+ */
+function ownerIdRequerido(): string {
+  const ownerId = Deno.env.get('CRM_OWNER_ID') ?? '';
+  if (!ownerId) {
+    throw new Error(
+      'Falta el secreto CRM_OWNER_ID en la función (uuid del dueño del CRM en Supabase Auth → Users).',
+    );
+  }
+  return ownerId;
+}
+
 async function buscarOCrearContacto(
   supabase: ClienteSupabase,
   evento: EventoNormalizado,
@@ -239,6 +256,7 @@ async function buscarOCrearContacto(
   const { data: creado, error: errorCrear } = await supabase
     .from('contacts')
     .insert({
+      owner_id: ownerIdRequerido(),
       full_name: nombre,
       email,
       phone: evento.phone,
@@ -284,6 +302,7 @@ async function buscarOReutilizarConversacion(
   const { data: creada, error: errorCrear } = await supabase
     .from('conversations')
     .insert({
+      owner_id: ownerIdRequerido(),
       contact_id: contactId,
       channel: evento.canalDb,
       priority: 'Media',
@@ -309,6 +328,7 @@ async function procesarEvento(
   );
   const ahora = new Date().toISOString();
   const { error: errorMensaje } = await supabase.from('messages').insert({
+    owner_id: ownerIdRequerido(),
     conversation_id: conversationId,
     sender: 'contact',
     text: evento.text,
@@ -323,6 +343,40 @@ async function procesarEvento(
     throw new Error(`al actualizar la conversación: ${errorActualizar.message}`);
   }
   return { contactId, conversationId };
+}
+
+// ── Salida a Telegram ────────────────────────────────────────────────────────
+// La usa la app del CRM (con la sesión del operador) para entregar al chat
+// real las respuestas que el equipo escribe en la bandeja:
+//   POST ?channel=telegram&action=send   { "chatId": "12345", "text": "..." }
+// Requiere header Authorization: Bearer <JWT del operador> válido (se valida
+// contra Auth de Supabase) para que nadie más pueda usar tu bot como relay.
+
+async function enviarATelegram(chatId: string, texto: string): Promise<void> {
+  const token = Deno.env.get('TELEGRAM_BOT_TOKEN') ?? '';
+  if (!token) throw new Error('Falta el secreto TELEGRAM_BOT_TOKEN en la función.');
+  const respuesta = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: chatId, text: texto }),
+  });
+  if (!respuesta.ok) {
+    const detalle = await respuesta.text().catch(() => '');
+    throw new Error(`Telegram respondió ${respuesta.status}: ${detalle.slice(0, 200)}`);
+  }
+}
+
+async function validarOperador(req: Request, supabaseUrl: string): Promise<boolean> {
+  const cabecera = req.headers.get('Authorization') ?? '';
+  const jwt = cabecera.startsWith('Bearer ') ? cabecera.slice(7).trim() : '';
+  if (!jwt) return false;
+  const serviceRole = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+  const cliente = createClient(supabaseUrl, serviceRole, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${jwt}` } },
+  });
+  const { data, error } = await cliente.auth.getUser(jwt);
+  return !error && !!data.user;
 }
 
 // ── Servidor ─────────────────────────────────────────────────────────────────
@@ -380,6 +434,21 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    // Telegram no permite headers personalizados: su secreto viaja en la URL
+    // como ?k=<secreto> (el mismo valor que N8N_INBOUND_SECRET, otro nombre de uso).
+    if (canal === 'telegram' && url.searchParams.get('action') !== 'send') {
+      const esperado = Deno.env.get('N8N_INBOUND_SECRET') ?? '';
+      if (!esperado) {
+        return json(500, {
+          ok: false,
+          error: 'Falta configurar el secreto N8N_INBOUND_SECRET en la función.',
+        });
+      }
+      if (url.searchParams.get('k') !== esperado) {
+        return json(401, { ok: false, error: 'Clave del webhook de Telegram inválida.' });
+      }
+    }
+
     // Solo el canal n8n exige el secreto compartido en el header x-nexo-secret.
     if (canal === 'n8n') {
       const esperado = Deno.env.get('N8N_INBOUND_SECRET') ?? '';
@@ -402,6 +471,28 @@ Deno.serve(async (req: Request) => {
       payload = await req.json();
     } catch {
       return json(400, { ok: false, error: 'El cuerpo debe ser JSON válido.' });
+    }
+
+    // Modo salida (solo Telegram por ahora): la app pide entregar una
+    // respuesta del operador al chat real. Exige sesión válida del operador.
+    if (canal === 'telegram' && url.searchParams.get('action') === 'send') {
+      if (!esRegistro(payload)) {
+        return json(400, { ok: false, error: 'El payload debe ser un objeto JSON.' });
+      }
+      const chatId = textoDe(payload.chatId) || String(payload.chatId ?? '');
+      const texto = textoDe(payload.text);
+      if (!chatId || !texto) {
+        return json(400, { ok: false, error: 'Faltan chatId o text en el payload.' });
+      }
+      const supabaseUrlSalida = Deno.env.get('SUPABASE_URL') ?? '';
+      if (!supabaseUrlSalida) {
+        return json(500, { ok: false, error: 'Falta SUPABASE_URL en el entorno de la función.' });
+      }
+      if (!(await validarOperador(req, supabaseUrlSalida))) {
+        return json(401, { ok: false, error: 'Se requiere una sesión válida del operador (Authorization Bearer).' });
+      }
+      await enviarATelegram(chatId, texto);
+      return json(200, { ok: true, delivered: true });
     }
     if (!esRegistro(payload)) {
       return json(400, { ok: false, error: 'El payload debe ser un objeto JSON.' });
@@ -430,6 +521,14 @@ Deno.serve(async (req: Request) => {
     let ultimo: { contactId: string; conversationId: string } | null = null;
     for (const evento of eventos) {
       ultimo = await procesarEvento(supabase, evento);
+      // Bienvenida automática: si el usuario inicia el bot con /start,
+      // Telegram deja de mostrar la pantalla vacía y sabe que "funciona".
+      if (canal === 'telegram' && evento.text.trim().startsWith('/start')) {
+        await enviarATelegram(
+          evento.externalId,
+          '¡Hola! Ya estoy conectado con el equipo de Nexo CRM. Escribe tu mensaje y lo verá una persona del equipo en la bandeja.',
+        ).catch((error) => console.error('[channels-webhook] Bienvenida no enviada:', error));
+      }
     }
     if (!ultimo) {
       return json(400, { ok: false, error: 'No se procesó ningún mensaje.' });
